@@ -18,3 +18,7 @@ vendor/
 *.log
 *.zip
 *.rar
+# Build output (generated; never committed)
+.nuxt/
+.output/
+dist/
