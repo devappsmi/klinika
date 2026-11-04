@@ -14,8 +14,11 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('..', import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: on Windows (D:\SOURCE CODE\UCMS) the pathname is
+// "/D:/SOURCE%20CODE/UCMS/", which no fs call can open.
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SCAN_DIRS = ['apps/api/src', 'apps/api/db', 'apps/api/test'];
 const ALLOWLIST = new Set([
   // The one place allowed to set tenant context.
@@ -48,6 +51,12 @@ const RULES = [
     skipAllowlisted: true,
   },
   {
+    id: 'BR-030/raw-drizzle',
+    re: /\b(?:db|drizzle)\.(?:execute|select|insert|update|delete)\s*\(/,
+    msg: 'Raw Drizzle query outside TenantDb. Clinic data must be read via TenantDb.withTenant() (use the tx it hands you).',
+    skipAllowlisted: true,
+  },
+  {
     id: 'BR-031/bypassrls',
     // Case-sensitive on purpose: SQL keywords are written in caps; prose may say "superuser".
     re: /\b(?:SUPERUSER|BYPASSRLS)\b(?!\s*=)/,
@@ -76,8 +85,10 @@ for (const dir of SCAN_DIRS) {
   let files = [];
   try {
     files = walk(join(ROOT, dir));
-  } catch {
-    continue;
+  } catch (err) {
+    // A directory that cannot be read means nothing was checked: fail, never pass silently.
+    console.error(`✖ cannot scan ${dir}: ${err.message}`);
+    process.exit(1);
   }
   for (const file of files) {
     const rel = relative(ROOT, file).replaceAll('\\', '/');

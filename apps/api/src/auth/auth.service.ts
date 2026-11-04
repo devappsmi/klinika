@@ -80,11 +80,14 @@ export class AuthService {
         return { kind: 'failed' };
       }
 
-      // Success: clear counters, opportunistically upgrade the hash (hny AC-1).
+      // Success: clear counters, opportunistically upgrade the hash (hny AC-1). With MFA on, the
+      // password alone is not a successful login: counters clear only once the code is right,
+      // so failed MFA codes accumulate toward the lockout (completeMfaLogin).
       const upgrade = this.passwords.needsRehash(user.passwordHash) ? { passwordHash: await this.passwords.hash(input.password) } : {};
+      const clear = user.mfaEnabled ? {} : { failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null };
       await tx
         .update(appUser)
-        .set({ failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null, lastLoginAt: now, ...upgrade })
+        .set({ ...clear, lastLoginAt: now, ...upgrade })
         .where(eq(appUser.id, user.id));
 
       const mfaRequiredByRole = await this.mfaRequiredFor(tx, user.id);
@@ -108,17 +111,27 @@ export class AuthService {
     const found = await this.consumeToken(input.mfaToken, 'mfa_challenge');
     if (!found) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
 
-    return this.db.withTenantId(found.organizationId, async (tx) => {
+    // Like login, the transaction never throws on a wrong code: the failure counter and the
+    // audit row must COMMIT. The error is raised afterwards, outside the transaction.
+    const outcome = await this.db.withTenantId(found.organizationId, async (tx): Promise<Extract<LoginResult, { kind: 'session' }> | { kind: 'invalid' } | { kind: 'failed' }> => {
       const [user] = await tx.select().from(appUser).where(eq(appUser.id, found.userId)).limit(1);
-      if (!user || user.status !== 'active' || !user.mfaEnabled || !user.mfaSecretEnc) {
-        throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
+      if (!user || user.status !== 'active' || !user.mfaEnabled || !user.mfaSecretEnc) return { kind: 'invalid' };
+      const now = new Date();
+      const method = input.recoveryCode ? 'recovery' : 'totp';
+      if (user.lockedUntil !== null && user.lockedUntil > now) {
+        await this.audit.record(tx, { action: 'auth.mfa.failed', category: 'auth', outcome: 'denied', actorUserId: user.id, resourceType: 'user', resourceId: user.id, metadata: { method, reason: 'locked' } });
+        return { kind: 'failed' };
       }
       const passed = input.code ? verifyTotp(this.box.open(user.mfaSecretEnc), input.code) : input.recoveryCode ? await this.useRecoveryCode(tx, user.id, input.recoveryCode) : false;
       if (!passed) {
-        await this.audit.recordDetached({ tenantId: found.organizationId, action: 'auth.mfa.failed', category: 'auth', outcome: 'denied', actorUserId: user.id, resourceType: 'user', resourceId: user.id, metadata: { method: input.recoveryCode ? 'recovery' : 'totp' } });
+        // A wrong code counts toward the account lockout, exactly like a wrong password.
+        const [policy] = await tx.select().from(organizationSecurityPolicy).limit(1);
+        await this.registerFailure(tx, user, policy, now);
+        await this.audit.record(tx, { action: 'auth.mfa.failed', category: 'auth', outcome: 'denied', actorUserId: user.id, resourceType: 'user', resourceId: user.id, metadata: { method } });
         // Re-issue nothing: the challenge token is consumed; the client restarts from login.
-        throw new UnauthorizedException({ code: 'MFA_CODE_INVALID', message: 'Invalid code' });
+        return { kind: 'failed' };
       }
+      await tx.update(appUser).set({ failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null }).where(eq(appUser.id, user.id));
       const s = await this.sessions.create(tx, { userId: user.id, ip: meta.ip, userAgent: meta.userAgent, mfaVerified: true });
       await this.audit.record(tx, {
         action: input.recoveryCode ? 'auth.mfa.recovery_used' : 'auth.login.succeeded',
@@ -130,6 +143,10 @@ export class AuthService {
       });
       return { kind: 'session', token: s.token, expiresAt: s.expiresAt, mustChangePassword: user.mustChangePassword, mfaEnrollmentRequired: false };
     });
+
+    if (outcome.kind === 'invalid') throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
+    if (outcome.kind === 'failed') throw new UnauthorizedException({ code: 'MFA_CODE_INVALID', message: 'Invalid code' });
+    return outcome;
   }
 
   async logout(): Promise<void> {

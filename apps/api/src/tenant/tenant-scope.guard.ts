@@ -11,6 +11,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 import { AuditService } from '../audit/audit.service.js';
+import { constantTimeEqual } from '../auth/crypto.js';
 import { ROUTE_PERMISSION_KEY } from '../authz/require-permission.decorator.js';
 import { PRIVILEGED_PERMISSIONS, type Permission } from '../authz/permissions.js';
 import { ALLOW_PENDING_LEGAL_KEY } from './allow-pending-legal.decorator.js';
@@ -173,10 +174,3 @@ export class TenantScopeGuard implements CanActivate {
 
 const AUTH_REQUIRED = { code: 'PLATFORM_AUTH_REQUIRED', message: 'Platform credentials required' };
 const MUTATING = (m: string) => !['GET', 'HEAD', 'OPTIONS'].includes(m);
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}

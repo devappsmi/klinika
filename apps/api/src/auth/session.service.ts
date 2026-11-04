@@ -102,6 +102,8 @@ export class SessionService {
         .limit(1);
 
       const [org] = await tx.select({ status: organization.status }).from(organization).limit(1);
+      // Same rule as login: a suspended or closed clinic has no live sessions.
+      if (org?.status === 'suspended' || org?.status === 'closed') return undefined;
       const legalPending = (await pendingDocuments(tx, { allowDraft: legalDraftsAllowed() })).length > 0;
 
       // Sliding idle window, written at most once a minute to keep the hot path cheap.

@@ -30,7 +30,9 @@ fi
 rm -f "$validate_log"
 
 echo "== database, migrations, application"
-dc up -d --remove-orphans
+# `up` fails when a one-shot job fails; keep going so the job's own logs are shown below.
+up_status=0
+dc up -d --remove-orphans || up_status=$?
 # The one-shot jobs must have succeeded; compose already waited for them before starting the API.
 for job in db-bootstrap db-migrate; do
   code=$(docker inspect -f '{{.State.ExitCode}}' "$(dc ps -a -q "$job")")
@@ -40,6 +42,10 @@ for job in db-bootstrap db-migrate; do
     exit 1
   fi
 done
+if [[ "$up_status" != 0 ]]; then
+  echo "!! docker compose up failed (exit $up_status) — see: docker compose logs" >&2
+  exit "$up_status"
+fi
 
 echo "== waiting for the site"
 for _ in $(seq 1 60); do
