@@ -1,0 +1,21 @@
+{
+  "$comment": "High/critical advisories accepted for a limited time, each with the reason it does not reach production and an expiry that forces a re-review. scripts/audit-gate.mjs fails CI on anything else, and on any entry past its expiry. Add entries by PR, reviewed like code.",
+  "entries": [
+    {
+      "id": "GHSA-86w9-cpqp-85rv",
+      "module": "node-forge",
+      "path": "apps__web>nuxt>@nuxt/nitro-server>nitropack>listhen>node-forge",
+      "reason": "Development server only (listhen self-signed HTTPS for `nuxt dev`). Not present in the web image: the image ships .output only and contains no node-forge (checked with find in the built image). No patched version exists yet.",
+      "acceptedBy": "WS-6 / hnv",
+      "expires": "2027-01-31"
+    },
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "module": "zod",
+      "path": "apps__api>zod",
+      "reason": "Runtime dependency (zod 3). Mitigated: every request value passes assertInputBounds (src/common/input-bounds.ts) before any schema — lists over 5000 items, 20000 items in total, or nesting deeper than 32 are refused with 413 before zod runs, and error responses carry at most 50 issues (test/common/input-bounds.spec.ts). Remove this entry when the API moves to zod >= 4.6.6.",
+      "acceptedBy": "WS-6 / hnv",
+      "expires": "2027-01-31"
+    }
+  ]
+}

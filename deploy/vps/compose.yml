@@ -1,0 +1,169 @@
+# ============================================================================
+# UCMS on ONE server (OD-14, interim: development VPS). PostgreSQL, the API, the web app,
+# a reverse proxy with automatic HTTPS, and nightly backups — all on the same machine.
+#
+#   cd deploy/vps
+#   ./init.sh        # once: writes .env with generated passwords and keys
+#   ./deploy.sh      # build the images from this checkout, migrate, start, wait healthy
+#
+# Only the proxy publishes ports (80/443). PostgreSQL is reachable from the API and the
+# backup job only, on an internal network. See README.md in this folder.
+# ============================================================================
+name: ucms
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+# What the API image needs to reach the database. Role passwords are hex (URL-safe).
+x-db: &db
+  NODE_ENV: ${UCMS_NODE_ENV:-production}
+  DATABASE_URL: postgres://ucms_app:${UCMS_APP_DB_PASSWORD:?run ./init.sh}@postgres:5432/ucms
+  MIGRATOR_DATABASE_URL: postgres://ucms_migrator:${UCMS_MIGRATOR_DB_PASSWORD:?run ./init.sh}@postgres:5432/ucms
+  APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?run ./init.sh}
+  PLATFORM_API_KEY: ${PLATFORM_API_KEY:?run ./init.sh}
+  LOG_FORMAT: json
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./init.sh}
+      POSTGRES_DB: postgres
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-60}
+      - -c
+      - log_min_duration_statement=2000
+      - -c
+      - log_lock_waits=on
+    volumes:
+      - pgdata:/var/lib/postgresql
+    shm_size: 256mb
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  # One-shot, every deploy: the two roles (NOSUPERUSER, NOBYPASSRLS) and the database. Idempotent.
+  db-bootstrap:
+    image: ucms-api:${UCMS_TAG:-current}
+    build: { context: ../.., dockerfile: apps/api/Dockerfile }
+    command: ["node", "dist/db/bootstrap.js"]
+    environment:
+      <<: *db
+      BOOTSTRAP_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [db]
+    restart: "no"
+    logging: *logging
+
+  # One-shot, every deploy: forward-only, checksum-locked migrations.
+  db-migrate:
+    image: ucms-api:${UCMS_TAG:-current}
+    command: ["node", "dist/db/migrate.js"]
+    environment: *db
+    depends_on:
+      db-bootstrap: { condition: service_completed_successfully }
+    networks: [db]
+    restart: "no"
+    logging: *logging
+
+  api:
+    image: ucms-api:${UCMS_TAG:-current}
+    environment:
+      <<: *db
+      API_PORT: "3001"
+      WEB_ORIGIN: ${UCMS_PUBLIC_URL:?set UCMS_PUBLIC_URL in .env}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-log}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-UCMS <no-reply@example.com>}
+      # Development server: draft ToS/DPA may be accepted so clinics can sign up for testing.
+      LEGAL_ALLOW_DRAFT: ${LEGAL_ALLOW_DRAFT:-on}
+      HIBP_CHECK: ${HIBP_CHECK:-off}
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-on}
+      # off = a sign-up is provisioned at once, without the confirmation e-mail (development).
+      SIGNUP_EMAIL_VERIFICATION: ${SIGNUP_EMAIL_VERIFICATION:-on}
+      # Full data export: off until the clinic-facing feature is wanted again (PO, 26 Oct 2026).
+      DATA_EXPORT: ${DATA_EXPORT:-off}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+    # db: the database; edge: the proxy, and the way out (SMTP, breached-password check).
+    networks: [db, edge]
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    image: ucms-web:${UCMS_TAG:-current}
+    build: { context: ../.., dockerfile: apps/web/Dockerfile }
+    environment:
+      # Same origin as the pages: the proxy sends /v1/* to the API.
+      NUXT_PUBLIC_API_BASE: ${UCMS_PUBLIC_URL}
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [edge]
+    restart: unless-stopped
+    logging: *logging
+
+  proxy:
+    image: caddy:2
+    environment:
+      UCMS_SITE_ADDRESS: ${UCMS_SITE_ADDRESS:?set UCMS_SITE_ADDRESS in .env}
+      # Believe X-Forwarded-For only from these (a proxy in front); by default from nobody.
+      UCMS_TRUSTED_PROXIES: ${UCMS_TRUSTED_PROXIES:-127.0.0.1/32}
+      UCMS_ALLOW_FROM: ${UCMS_ALLOW_FROM:-0.0.0.0/0 ::/0}
+    ports:
+      - "${UCMS_HTTP_PORT:-80}:80"
+      - "${UCMS_HTTPS_PORT:-443}:443"
+      - "${UCMS_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web: { condition: service_healthy }
+    networks: [edge]
+    restart: unless-stopped
+    logging: *logging
+
+  # Nightly dump of the whole database (every clinic) at UCMS_BACKUP_HOUR, verified readable,
+  # kept UCMS_BACKUP_KEEP_DAILY days + UCMS_BACKUP_KEEP_WEEKLY Sundays, in UCMS_BACKUP_DIR.
+  backup:
+    image: postgres:18
+    entrypoint: ["/bin/sh", "/scripts/backup-loop.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${UCMS_BACKUP_TZ:-Asia/Jakarta}
+      BACKUP_HOUR: ${UCMS_BACKUP_HOUR:-2}
+      BACKUP_KEEP_DAILY: ${UCMS_BACKUP_KEEP_DAILY:-14}
+      BACKUP_KEEP_WEEKLY: ${UCMS_BACKUP_KEEP_WEEKLY:-8}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${UCMS_BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [db]
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  # No route out: PostgreSQL talks to the API, the migrations and the backup job only.
+  db: { internal: true }
+  edge: {}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

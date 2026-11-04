@@ -1,0 +1,25 @@
+{
+  "$comment": "Code sets bundled with UCMS (OD-05). Loaded by src/db/codesets.ts after the migrations. A file's content is never changed once released: a new edition is a new version entry (and file). Each file: UTF-8 TSV, gzip, one code per line: code<TAB>display<TAB>leaf (1 = no codes under it).",
+  "sets": [
+    {
+      "key": "icd10_who",
+      "version": "2019",
+      "kind": "diagnosis",
+      "name": "ICD-10 (WHO)",
+      "publisher": "World Health Organization",
+      "licence": "© World Health Organization. Bundled for development and pilot use. A licence from WHO is required before UCMS is offered commercially with this content (licensing@who.int).",
+      "file": "icd10-who-2019.tsv.gz",
+      "current": true
+    },
+    {
+      "key": "icd10_cm",
+      "version": "2026-04",
+      "kind": "diagnosis",
+      "name": "ICD-10-CM",
+      "publisher": "CDC / National Center for Health Statistics (United States)",
+      "licence": "Public domain (United States government work).",
+      "file": "icd10-cm-2026-04.tsv.gz",
+      "current": true
+    }
+  ]
+}

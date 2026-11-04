@@ -1,0 +1,43 @@
+# One address for everything: /v1/* and /health go to the API, the rest to the web app.
+# UCMS_SITE_ADDRESS = a domain (ucms-dev.example.com) → Caddy obtains and renews HTTPS itself;
+#                   = :80 → plain HTTP, when another proxy in front terminates TLS (Traefik),
+#                     or for an IP address without TLS.
+# UCMS_ALLOW_FROM   = who may connect at all (the connection's own address, not a header):
+#                     everyone by default; behind Traefik, only the Traefik server.
+# UCMS_TRUSTED_PROXIES = whose X-Forwarded-For is believed: only a proxy in front (Traefik);
+#                     by default nobody, so a client cannot forge its address.
+# Both: IP addresses / CIDR ranges separated by spaces.
+{
+	servers {
+		trusted_proxies static {$UCMS_TRUSTED_PROXIES}
+	}
+}
+
+{$UCMS_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# First of the (mutually exclusive) handle blocks: a connection from elsewhere is dropped.
+	@outsider not remote_ip {$UCMS_ALLOW_FROM}
+	handle @outsider {
+		abort
+	}
+
+	@api path /v1/* /health /health/*
+	handle @api {
+		# Streams large downloads (the full data export) as they come.
+		reverse_proxy api:3001 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

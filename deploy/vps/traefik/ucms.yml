@@ -1,0 +1,43 @@
+# Traefik dynamic configuration (file provider) for UCMS — on the Traefik server, not here.
+# Copy it into Traefik's dynamic-configuration directory (providers.file.directory) and set:
+#   - the domain in both `rule` lines,
+#   - the UCMS server's address in `url` (the port is UCMS_HTTP_PORT, 8080 by default),
+#   - `entryPoints` and `certResolver` as YOUR Traefik names them (web / websecure /
+#     letsencrypt are common names, not fixed ones).
+# On the UCMS server, .env setup (2): UCMS_ALLOW_FROM and UCMS_TRUSTED_PROXIES = the address
+# this Traefik connects FROM (over IPv4), so nobody else can reach port 8080 and client IPs
+# reach the audit trail.
+# The hop below is PLAIN HTTP: before real patient data, use a private network or a WireGuard
+# tunnel between the servers and put the UCMS server's private address in `url`.
+http:
+  routers:
+    ucms:
+      rule: Host(`ucms-dev.example.com`)
+      entryPoints: [websecure]
+      service: ucms
+      tls:
+        certResolver: letsencrypt
+    # Plain http → https. Drop it if your Traefik already redirects every http request.
+    ucms-http:
+      rule: Host(`ucms-dev.example.com`)
+      entryPoints: [web]
+      middlewares: [ucms-to-https]
+      service: ucms
+
+  middlewares:
+    ucms-to-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+  services:
+    ucms:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: http://203.0.113.20:8080
+        # Traefik stops sending traffic while UCMS is down (a deploy restarts it for seconds).
+        healthCheck:
+          path: /health
+          interval: 10s
+          timeout: 3s

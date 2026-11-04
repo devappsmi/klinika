@@ -1,0 +1,20 @@
+# Visual Studio / .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+packages/
+
+# Node / PHP
+node_modules/
+vendor/
+
+# Environment & rahasia
+.env
+
+# File besar / sementara
+*.bak
+*.log
+*.zip
+*.rar

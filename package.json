@@ -1,0 +1,29 @@
+{
+  "name": "ucms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal Clinic Management System \u2014 cloud multi-tenant monorepo (BRD v1.3)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "api": "pnpm --filter @ucms/api",
+    "web": "pnpm --filter @ucms/web",
+    "dev:api": "pnpm --filter @ucms/api dev",
+    "dev:web": "pnpm --filter @ucms/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:bootstrap": "pnpm --filter @ucms/api db:bootstrap",
+    "db:migrate": "pnpm --filter @ucms/api db:migrate",
+    "check:tenant-rules": "node scripts/check-tenant-rules.mjs"
+  },
+  "pnpm": {
+    "overrides": {
+      "fastify": "5.12.7",
+      "light-my-request": "6.6.0"
+    }
+  }
+}

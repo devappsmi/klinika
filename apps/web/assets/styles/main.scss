@@ -1,0 +1,189 @@
+// Global, library-agnostic styles. Keep this file small: component styling belongs to
+// Vuetify defaults (plugins/vuetify.ts) and theme tokens (theme/ucms-theme.ts).
+html {
+  font-size: 15px;
+}
+
+.v-application {
+  font-family: 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+}
+
+// ---- charts (reports & dashboard) ---------------------------------------------------------
+// Series colours are the validated reference pair (blue / orange: adjacent CVD ΔE ≥ 24, ≥ 3:1
+// on the surface in both modes) — the brand teal reads too gray to carry identity. Text never
+// wears a series colour; grid and axes are hairlines one step off the surface.
+.viz {
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --viz-surface: rgb(var(--v-theme-surface));
+  --viz-grid: rgba(var(--v-theme-on-surface), 0.08);
+  --viz-axis: rgba(var(--v-theme-on-surface), 0.28);
+  --viz-text: rgba(var(--v-theme-on-surface), 0.68);
+  --viz-ink: rgba(var(--v-theme-on-surface), 0.9);
+  position: relative;
+  font-size: 11px;
+  color: var(--viz-text);
+}
+.v-theme--dark .viz {
+  --viz-1: #3987e5;
+  --viz-2: #d95926;
+}
+.viz-chart {
+  position: relative;
+  width: 100%;
+  svg {
+    display: block;
+    overflow: visible;
+    outline: none;
+    &:focus-visible {
+      outline: 2px solid rgb(var(--v-theme-primary));
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+}
+.viz-grid {
+  stroke: var(--viz-grid);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.viz-axis {
+  stroke: var(--viz-axis);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.viz-crosshair {
+  stroke: var(--viz-axis);
+  stroke-width: 1;
+}
+.viz-tick {
+  fill: var(--viz-text);
+  font-variant-numeric: tabular-nums;
+}
+.viz-label {
+  fill: var(--viz-ink);
+  font-weight: 600;
+}
+.viz-mark-1 {
+  fill: var(--viz-1);
+  transition: opacity 0.12s;
+}
+.viz-mark-1.viz-active {
+  opacity: 0.72;
+}
+.viz-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.viz-stroke-1 {
+  stroke: var(--viz-1);
+}
+.viz-stroke-2 {
+  stroke: var(--viz-2);
+}
+.viz-dot {
+  stroke: var(--viz-surface);
+  stroke-width: 2;
+}
+.viz-fill-1,
+.viz-bg-1 {
+  fill: var(--viz-1);
+  background: var(--viz-1);
+}
+.viz-fill-2 {
+  fill: var(--viz-2);
+}
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+  color: var(--viz-ink);
+  font-size: 12px;
+}
+.viz-key-line {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid;
+  border-radius: 1px;
+  margin-right: 6px;
+  vertical-align: middle;
+  &.viz-stroke-1 {
+    border-color: var(--viz-1);
+  }
+  &.viz-stroke-2 {
+    border-color: var(--viz-2);
+  }
+}
+.viz-tooltip {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  background: rgb(var(--v-theme-surface));
+  color: var(--viz-ink);
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+  strong {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  span:not(.viz-tooltip-row) {
+    color: var(--viz-text);
+  }
+}
+.viz-tooltip-row {
+  color: var(--viz-ink);
+}
+.viz-bars {
+  display: grid;
+  gap: 6px;
+}
+.viz-bar-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 34%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--viz-ink);
+}
+.viz-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viz-bar-track {
+  position: relative;
+  height: 14px;
+}
+.viz-bar-zero {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  border-left: 1px solid var(--viz-axis);
+}
+.viz-bar {
+  position: absolute;
+  top: 1px;
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  min-width: 1px;
+  &.viz-bar-neg {
+    border-radius: 4px 0 0 4px;
+  }
+}
+.viz-bar-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 72px;
+}

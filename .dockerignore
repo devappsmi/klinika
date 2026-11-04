@@ -1,0 +1,16 @@
+# Build context = repository root. Keep secrets and local artefacts out of every image.
+**/node_modules
+**/dist
+**/.output
+**/.nuxt
+**/.nitro
+**/.cache
+**/coverage
+**/*.log
+.env
+.env.*
+!.env.example
+.git
+.github
+_to_delete
+**/.DS_Store

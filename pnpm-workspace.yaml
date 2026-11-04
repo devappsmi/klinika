@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Build scripts we explicitly trust (pnpm 10 blocks lifecycle scripts by default).
+onlyBuiltDependencies:
+  - esbuild
+  - '@parcel/watcher'
+  - vue-demi
+  - unrs-resolver
+  - sharp

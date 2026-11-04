@@ -1,0 +1,39 @@
+{
+  "name": "@ucms/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "UCMS web — Nuxt 4 + Vuetify 4 SPA (ADR-002). Sneat layout shell to be dropped in per OD-20.",
+  "scripts": {
+    "dev": "nuxt dev --port 3000",
+    "build": "nuxt build",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "typecheck": "nuxt typecheck",
+    "lint": "echo 'TODO(ws-1): eslint flat config' && exit 0",
+    "test": "vitest run",
+    "gen:pseudo": "node scripts/gen-pseudo.mjs",
+    "predev": "node scripts/gen-pseudo.mjs",
+    "prebuild": "node scripts/gen-pseudo.mjs",
+    "pretest": "node scripts/gen-pseudo.mjs"
+  },
+  "dependencies": {
+    "@mdi/font": "^7.4.47",
+    "@nuxtjs/i18n": "^10.0.0",
+    "@vite-pwa/nuxt": "^1.0.0",
+    "nuxt": "^4.0.0",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0",
+    "vuetify": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "sass-embedded": "^1.89.0",
+    "typescript": "^5.8.0",
+    "vite-plugin-vuetify": "^2.1.0",
+    "vitest": "^4.1.12",
+    "vue-tsc": "^3.0.0"
+  }
+}

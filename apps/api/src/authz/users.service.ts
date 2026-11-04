@@ -1,0 +1,229 @@
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { AuditService } from '../audit/audit.service.js';
+import { randomToken } from '../auth/crypto.js';
+import { MailerService } from '../auth/mailer.service.js';
+import { PasswordService } from '../auth/password.service.js';
+import { SessionService } from '../auth/session.service.js';
+import { TenantDb, type Tx } from '../db/tenant-db.js';
+import { appUser, mfaRecoveryCode, role, rolePermission, site, userRole } from '../db/schema.js';
+import { TenantContext } from '../tenant/tenant-context.js';
+import { PRIVILEGED_PERMISSIONS, type Permission } from './permissions.js';
+
+/** A role granted for the whole organization (siteId null) or restricted to one site (hp7 AC-4). */
+export interface RoleAssignment {
+  roleId: string;
+  siteId: string | null;
+}
+
+function normalizeAssignments(input: { roleIds?: string[]; assignments?: RoleAssignment[] }): RoleAssignment[] {
+  const list = input.assignments ?? (input.roleIds ?? []).map((roleId) => ({ roleId, siteId: null }));
+  const seen = new Set<string>();
+  return list.filter((a) => {
+    const k = `${a.roleId}:${a.siteId ?? ''}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+export interface UserView {
+  id: string;
+  email: string;
+  displayName: string;
+  status: 'active' | 'disabled';
+  mustChangePassword: boolean;
+  mfaEnabled: boolean;
+  lockedUntil: Date | null;
+  lastLoginAt: Date | null;
+  createdAt: Date;
+  roles: { id: string; key: string; name: string; siteId: string | null }[];
+}
+
+/**
+ * User administration (FR-ADM-003). Anti-escalation rules (ticket hp0 AC-6):
+ *   - nobody edits their own roles or status through this API;
+ *   - a role carrying an ADMINISTRATIVE permission (PRIVILEGED_PERMISSIONS) can only be granted
+ *     by someone who holds that permission; operational/clinical permissions are the admin's to assign.
+ */
+@Injectable()
+export class UsersService {
+  constructor(
+    @Inject(TenantDb) private readonly db: TenantDb,
+    @Inject(TenantContext) private readonly ctx: TenantContext,
+    @Inject(PasswordService) private readonly passwords: PasswordService,
+    @Inject(SessionService) private readonly sessions: SessionService,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(MailerService) private readonly mailer: MailerService,
+  ) {}
+
+  async list(): Promise<UserView[]> {
+    return this.db.withTenant(async (tx) => {
+      const users = await tx.select().from(appUser).orderBy(appUser.displayName);
+      // Sequential on purpose: one transaction = one connection; pg@9 forbids overlapping queries on it.
+      const out = [];
+      for (const u of users) out.push(await this.view(tx, u));
+      return out;
+    });
+  }
+
+  async get(id: string): Promise<UserView> {
+    return this.db.withTenant(async (tx) => this.view(tx, await this.mustFind(tx, id)));
+  }
+
+  async create(input: { email: string; displayName: string; roleIds?: string[]; assignments?: RoleAssignment[] }): Promise<{ user: UserView; temporaryPassword: string }> {
+    const actor = this.ctx.requirePrincipal();
+    const assignments = normalizeAssignments(input);
+    return this.db.withTenant(async (tx) => {
+      await this.assertCanGrant(tx, assignments.map((a) => a.roleId));
+      await this.assertSites(tx, assignments);
+      const dup = await tx.select({ id: appUser.id }).from(appUser).where(eq(appUser.email, input.email)).limit(1);
+      if (dup.length) throw new ConflictException({ code: 'EMAIL_EXISTS', message: 'A user with this e-mail already exists' });
+
+      const temporaryPassword = `${randomToken(9)}-${randomToken(6)}`;
+      const [created] = await tx
+        .insert(appUser)
+        .values({
+          organizationId: sql`app.current_tenant_id()`,
+          email: input.email,
+          displayName: input.displayName,
+          passwordHash: await this.passwords.hash(temporaryPassword),
+          mustChangePassword: true,
+        })
+        .returning();
+      if (assignments.length) {
+        await tx.insert(userRole).values(assignments.map((a) => ({ organizationId: sql`app.current_tenant_id()`, userId: created!.id, roleId: a.roleId, siteId: a.siteId, grantedBy: actor.userId })));
+      }
+      await this.mailer.queue(tx, { to: created!.email, template: 'account_invited', data: { displayName: created!.displayName, invitedBy: actor.displayName } });
+      const view = await this.view(tx, created!);
+      await this.audit.record(tx, { action: 'user.created', category: 'change', resourceType: 'user', resourceId: created!.id, newValue: view });
+      return { user: view, temporaryPassword };
+    });
+  }
+
+  async update(id: string, input: { displayName?: string; status?: 'active' | 'disabled'; roleIds?: string[]; assignments?: RoleAssignment[] }): Promise<UserView> {
+    const actor = this.ctx.requirePrincipal();
+    const rolesGiven = input.roleIds !== undefined || input.assignments !== undefined;
+    if (id === actor.userId && (input.status !== undefined || rolesGiven)) {
+      throw new ForbiddenException({ code: 'SELF_MODIFICATION', message: 'You cannot change your own roles or status' });
+    }
+    const assignments = rolesGiven ? normalizeAssignments(input) : undefined;
+    return this.db.withTenant(async (tx) => {
+      const before = await this.view(tx, await this.mustFind(tx, id));
+      if (assignments) {
+        const roleIds = assignments.map((a) => a.roleId);
+        await this.assertCanGrant(tx, roleIds);
+        await this.assertSites(tx, assignments);
+        await this.assertNotLastAdmin(tx, id, roleIds);
+        await tx.delete(userRole).where(eq(userRole.userId, id));
+        if (assignments.length) {
+          await tx.insert(userRole).values(assignments.map((a) => ({ organizationId: sql`app.current_tenant_id()`, userId: id, roleId: a.roleId, siteId: a.siteId, grantedBy: actor.userId })));
+        }
+      }
+      if (input.displayName !== undefined || input.status !== undefined) {
+        await tx.update(appUser).set({ displayName: input.displayName, status: input.status }).where(eq(appUser.id, id));
+      }
+      if (input.status === 'disabled') await this.sessions.revokeAllForUser(tx, id, actor.userId, 'user_disabled');
+      if (assignments) await this.sessions.revokeAllForUser(tx, id, actor.userId, 'roles_changed'); // permissions are cached in the session
+      const after = await this.view(tx, await this.mustFind(tx, id));
+      await this.audit.record(tx, { action: 'user.updated', category: 'change', resourceType: 'user', resourceId: id, oldValue: before, newValue: after });
+      return after;
+    });
+  }
+
+  /** Admin MFA reset (hnz AC-4): user must re-enrol on next login; all sessions end; audited. */
+  async resetMfa(id: string): Promise<void> {
+    const actor = this.ctx.requirePrincipal();
+    if (id === actor.userId) throw new ForbiddenException({ code: 'SELF_MODIFICATION', message: 'Use the MFA settings for your own account' });
+    await this.db.withTenant(async (tx) => {
+      const u = await this.mustFind(tx, id);
+      await tx.update(appUser).set({ mfaEnabled: false, mfaSecretEnc: null, mfaPendingSecretEnc: null, mfaEnrolledAt: null }).where(eq(appUser.id, id));
+      await tx.delete(mfaRecoveryCode).where(eq(mfaRecoveryCode.userId, id));
+      const n = await this.sessions.revokeAllForUser(tx, id, actor.userId, 'mfa_reset_by_admin');
+      await this.mailer.queue(tx, { to: u.email, template: 'mfa_reset', data: { displayName: u.displayName, by: actor.displayName } });
+      await this.audit.record(tx, { action: 'auth.mfa.reset_by_admin', category: 'auth', resourceType: 'user', resourceId: id, metadata: { sessionsRevoked: n } });
+    });
+  }
+
+  async revokeSessions(id: string): Promise<{ revoked: number }> {
+    const actor = this.ctx.requirePrincipal();
+    return this.db.withTenant(async (tx) => {
+      await this.mustFind(tx, id);
+      const revoked = await this.sessions.revokeAllForUser(tx, id, actor.userId, 'revoked_by_admin');
+      await this.audit.record(tx, { action: 'auth.sessions.revoked_by_admin', category: 'auth', resourceType: 'user', resourceId: id, metadata: { revoked } });
+      return { revoked };
+    });
+  }
+
+  async unlock(id: string): Promise<void> {
+    await this.db.withTenant(async (tx) => {
+      await this.mustFind(tx, id);
+      await tx.update(appUser).set({ lockedUntil: null, failedLoginCount: 0, failedLoginWindowStart: null }).where(eq(appUser.id, id));
+      await this.audit.record(tx, { action: 'auth.account.unlocked', category: 'auth', resourceType: 'user', resourceId: id });
+    });
+  }
+
+  // ---- helpers ---------------------------------------------------------------
+
+  /** Site-restricted assignments must point at sites of this organization (RLS makes foreign ids invisible → 400). */
+  private async assertSites(tx: Tx, assignments: RoleAssignment[]): Promise<void> {
+    const siteIds = [...new Set(assignments.map((a) => a.siteId).filter((x): x is string => Boolean(x)))];
+    if (!siteIds.length) return;
+    const found = await tx.select({ id: site.id }).from(site).where(inArray(site.id, siteIds));
+    if (found.length !== siteIds.length) throw new BadRequestException({ code: 'SITE_NOT_FOUND', message: 'One or more sites do not exist' });
+  }
+
+  private async mustFind(tx: Tx, id: string) {
+    const [u] = await tx.select().from(appUser).where(eq(appUser.id, id)).limit(1);
+    if (!u) throw new NotFoundException({ code: 'USER_NOT_FOUND' });
+    return u;
+  }
+
+  private async view(tx: Tx, u: typeof appUser.$inferSelect): Promise<UserView> {
+    const roles = await tx
+      .select({ id: role.id, key: role.key, name: role.name, siteId: userRole.siteId })
+      .from(userRole)
+      .innerJoin(role, eq(role.id, userRole.roleId))
+      .where(eq(userRole.userId, u.id));
+    return {
+      id: u.id,
+      email: u.email,
+      displayName: u.displayName,
+      status: u.status,
+      mustChangePassword: u.mustChangePassword,
+      mfaEnabled: u.mfaEnabled,
+      lockedUntil: u.lockedUntil,
+      lastLoginAt: u.lastLoginAt,
+      createdAt: u.createdAt,
+      roles,
+    };
+  }
+
+  /** Grantor must hold every ADMINISTRATIVE permission of every role granted (no escalation by proxy). */
+  private async assertCanGrant(tx: Tx, roleIds: string[]): Promise<void> {
+    if (roleIds.length === 0) return;
+    const actor = this.ctx.requirePrincipal();
+    const found = await tx.select({ id: role.id }).from(role).where(inArray(role.id, roleIds));
+    if (found.length !== new Set(roleIds).size) throw new BadRequestException({ code: 'ROLE_NOT_FOUND', message: 'One or more roles do not exist' });
+    const perms = await tx.select({ p: rolePermission.permission }).from(rolePermission).where(inArray(rolePermission.roleId, roleIds));
+    const missing = [...new Set(perms.map((x) => x.p))].filter((p) => PRIVILEGED_PERMISSIONS.has(p as Permission) && !actor.permissions.has(p));
+    if (missing.length) {
+      // Detached: the exception below rolls this transaction back, the audit row must survive.
+      await this.audit.recordDetached({ action: 'authz.escalation_blocked', category: 'authz', outcome: 'denied', resourceType: 'role', metadata: { missing, roleIds } });
+      throw new ForbiddenException({ code: 'ESCALATION_BLOCKED', message: 'You cannot grant administrative permissions you do not hold', missing });
+    }
+  }
+
+  /** The organization must always keep at least one active Clinic Administrator. */
+  private async assertNotLastAdmin(tx: Tx, userId: string, newRoleIds: string[]): Promise<void> {
+    const [adminRole] = await tx.select({ id: role.id }).from(role).where(eq(role.key, 'clinic_admin')).limit(1);
+    if (!adminRole || newRoleIds.includes(adminRole.id)) return;
+    const admins = await tx
+      .select({ userId: userRole.userId })
+      .from(userRole)
+      .innerJoin(appUser, eq(appUser.id, userRole.userId))
+      .where(and(eq(userRole.roleId, adminRole.id), eq(appUser.status, 'active')));
+    const others = admins.filter((a) => a.userId !== userId);
+    if (others.length === 0) throw new BadRequestException({ code: 'LAST_ADMIN', message: 'The organization needs at least one Clinic Administrator' });
+  }
+}

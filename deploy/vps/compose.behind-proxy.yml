@@ -1,0 +1,9 @@
+# Plain HTTP on ONE port — for Traefik (or another proxy) in front of this server, and for an
+# IP address without TLS. Publishes only UCMS_HTTP_PORT (not 443). Chosen in .env with
+#   COMPOSE_FILE=compose.yml:compose.behind-proxy.yml
+# (every script here runs plain `docker compose`, which reads COMPOSE_FILE from .env).
+# Needs Docker Compose 2.24.4 or newer (the !override tag).
+services:
+  proxy:
+    ports: !override
+      - "${UCMS_HTTP_PORT:-8080}:80"

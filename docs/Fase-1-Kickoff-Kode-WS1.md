@@ -1,0 +1,634 @@
+# Fase 1 Kickoff — Kode WS-1 + WS-2 + WS-3 + WS-5 (+ viewer audit WS-4, kontainer WS-6) + irisan MVP Fase 2 (klinis, kasir & billing, janji temu, farmasi, penjamin & asuransi, dasbor & laporan, pelengkap P0, code set bawaan, ekspor dimatikan + VPS lewat Traefik, daftar tanpa konfirmasi e-mail)
+
+| | |
+|---|---|
+| **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
+| **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
+| **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
+| **Status uji** | API **1406/1406** hijau (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **104/104** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
+
+> **Koreksi atas laporan sebelumnya.**
+> 1. Versi dokumen ini sebelumnya (dan komentar di tiket `hnv`) menyebut "CI `pnpm typecheck` root merah". Itu tidak tepat: CI waktu itu **hanya** menjalankan typecheck API. Typecheck web memang merah, tetapi hanya terlihat saat dijalankan lokal. Kini CI menjalankan keduanya, 0 error. Komentar di `hnv` sudah dikoreksi.
+> 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
+
+---
+
+## 0j. Daftar klinik tanpa konfirmasi e-mail (server development) — 26 Okt
+
+**Keputusan PO (Firman, 26 Okt):** konfirmasi e-mail saat pendaftaran klinik **dilewati dahulu** selama pengembangan.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Sakelar `SIGNUP_EMAIL_VERIFICATION`: bawaan aplikasi `on`; kit VPS (`deploy/vps/.env.example`) mengisi `off`. Saat `off`, formulir daftar langsung menjalankan pemeriksaan anti-penyalahgunaan yang sama dengan langkah verifikasi, lalu klinik dibuat dan admin langsung masuk (MFA → wizard), atau pendaftaran ditahan untuk ditinjau.
+- Tanpa e-mail, **sandi** yang membuktikan siapa yang mendaftar. Pendaftaran yang sudah menunggu untuk alamat itu hanya bisa dilanjutkan dengan sandi yang dipilih saat itu.
+- Pada mode ini: **satu klinik per alamat per 24 jam**; alamat yang pernah ditolak peninjau selalu ditahan lagi.
+- **Wajib kembali `on` + SMTP sebelum klinik sungguhan memakai server.**
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **API** | `POST /v1/signup` saat `off`: 201 + cookie sesi, atau 202 *held*; tidak pernah "tautan terkirim". Pendaftaran untuk satu alamat diproses berurutan (advisory lock); hash dan cek sandi di luar transaksi. Sandi salah dihitung dan diaudit (`signup.verify_failed`); **5 kali → terkunci** (409 `SIGNUP_LOCKED`, tautan e-mail lamanya ikut mati). Klinik untuk alamat yang sama dalam 24 jam → 409 `SIGNUP_ALREADY_PROVISIONED`. Alamat yang pernah ditolak → *held* dengan sinyal `previously_rejected`. Batas baru **10 pendaftaran per alamat per jam** (`SIGNUP_RL_EMAIL`, juga saat `on`). `/v1/signup/resend` tidak mengirim apa pun. Audit jujur: `signup.verification_skipped`, sesi `via: signup_unverified`; e-mail "terima kasih telah mengonfirmasi" tidak dikirim ke alamat yang belum dikonfirmasi. Peringatan di log setiap API start selama `off` |
+| **Web** | Teks halaman daftar mengikuti mode (tanpa janji tautan konfirmasi); Enter/klik ganda = satu request; pesan untuk setiap penolakan; `/platform/signups` menandai *E-mail not confirmed* |
+| **Kit VPS** | `.env.example`: `SIGNUP_EMAIL_VERIFICATION=off` + catatan agar akses dibatasi lewat `UCMS_ALLOW_FROM` bila bisa; README bagian *The first clinic*; runbook `Runbook-Deploy-VPS.md` langkah 6 dan 8 |
+
+### Review independen
+**Tidak ada temuan berat**; jalur `on` tanpa regresi. 2 sedang + 5 rendah, semua ditutup dan diuji.
+
+| Temuan | Perbaikan |
+|---|---|
+| **Sedang:** melanjutkan pendaftaran yang menunggu = tebak sandi tanpa batas dan tanpa audit; cek sandi (argon2) di dalam transaksi berkunci menahan koneksi DB | Dihitung, diaudit, terkunci setelah 5; batas per alamat; cek sandi sebelum transaksi |
+| **Sedang:** kirim ulang setelah berhasil membuat **klinik kedua** (juga saat balapan dengan rilis/penolakan oleh peninjau) | Satu klinik per alamat per 24 jam; urutan per alamat; alamat yang ditolak → ditahan |
+| Dua kirim bersamaan kadang menjawab "tautan terkirim" padahal tidak ada e-mail; formulir bisa terkirim dua kali dengan Enter | Mode `off` tidak pernah menjawab `verification_sent`; penjaga di formulir. Balapan diulang 30× tanpa klinik ganda |
+| Penolakan di antara penerimaan dan provisioning menjawab "provisioned" dengan slug kosong (juga di jalur verifikasi dan rilis) | 409 `SIGNUP_CLOSED` |
+| Audit dan teks mengaku e-mail sudah dikonfirmasi | Sesi `signup_unverified`; e-mail *held* tidak dikirim; teks halaman; penanda di halaman tinjauan |
+| `/resend` tetap mengirim tautan | Tidak mengirim, jawaban sama |
+| Kit mengisi `off` dengan server terbuka, tanpa peringatan | Peringatan di log setiap start; catatan di `.env.example`, README, runbook |
+
+---
+
+## 0i. Ekspor data penuh dimatikan · VPS: IP dulu, lalu domain lewat Traefik — 26 Okt
+
+**Keputusan PO (Firman, 26 Okt):**
+- Fitur **ekspor data dihilangkan dahulu**.
+- VPS memakai **domain sendiri lewat Traefik**; **saat ini masih memakai IP**.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Ekspor **dimatikan dengan sakelar**, tidak dihapus: `DATA_EXPORT` (bawaan `off`). Kode dan ujinya tetap (uji menjalankannya dengan `on`), jadi fitur kembali dengan satu baris di `.env`. Ekspor laporan (CSV/XLSX/PDF) dan ekspor jejak audit **tidak** terpengaruh.
+- **Catatan:** ekspor penuh adalah fungsi P0 dan satu-satunya jaminan BR-026 bahwa data klinik tidak terkunci — **harus dinyalakan lagi sebelum rilis publik**.
+- Traefik diasumsikan **di server lain** (traefiksvr) yang memegang HTTPS dan meneruskan ke `http://<IP VPS>:8080`. Bila Traefik ternyata di VPS yang sama, konfigurasinya berbeda (label Docker).
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Ekspor off** | `DATA_EXPORT=off`: hook paling awal di API menjawab **404 `FEATURE_OFF`** sebelum cek sesi, izin, dan validasi (seolah rutenya tidak ada); `GET /v1/auth/me` membawa `features.dataExport`, jadi menu *Export all data* tidak tampil dan halamannya (bila dibuka lewat alamat) menyatakan belum tersedia. Izin `data.export` tetap ada di editor peran |
+| **Tiga setup di `.env`** | **(1) sekarang: IP** — HTTP biasa di port 8080, mode development (tanpa HTTPS cookie tidak bisa *Secure*), **khusus uji, tanpa data pasien sungguhan**; **(2) nanti: domain lewat Traefik** — Traefik memegang HTTPS, mode production, port 8080 hanya menerima Traefik; (3) domain langsung dengan HTTPS milik Caddy. Pindah (1) → (2) hanya mengubah nilai `.env` lalu `bash deploy.sh --no-build`; data tetap |
+| **Port** | Setup (1)/(2) membuka **satu port** saja (`compose.behind-proxy.yml`, dipilih lewat `COMPOSE_FILE` di `.env`; butuh Docker Compose 2.24.4+) |
+| **Pembatas akses** | `UCMS_ALLOW_FROM`: Caddy memutus koneksi yang bukan dari Traefik — dicek di dalam proxy karena **port yang dibuka Docker melewati `ufw`**. `UCMS_TRUSTED_PROXIES`: hanya `X-Forwarded-For` dari Traefik yang dipercaya; di setup (1)/(3) **tidak ada** (klien tidak bisa memalsukan IP-nya) |
+| **Traefik** | `deploy/vps/traefik/ucms.yml` (file provider) untuk ditaruh di server Traefik: router https + redirect http→https, health check `/health`. Isi domain, IP VPS, dan nama `entryPoints`/`certResolver` sesuai Traefik Anda |
+| **Skrip** | `lib.sh`: `.env` dibaca **tanpa dijalankan sebagai shell** (nilai berisi `< > & $ ;` aman). `deploy.sh` memvalidasi konfigurasi Caddy **sebelum** mengganti apa pun — nilai salah ditolak, bukan proxy yang restart terus |
+
+Diuji di workspace: **setup (1)** — daftar, sesi tanpa *Secure*, aplikasi jalan di `http://<ip>:8080`, IP palsu di `X-Forwarded-For` tidak tercatat; **setup (2)** dengan **Traefik v3.5 sungguhan** — HTTPS + redirect, cookie *Secure*, jejak audit mencatat IP klien (bukan IP proxy), `X-Forwarded-For` palsu dibuang, koneksi langsung ke 8080 diputus, impor lewat kedua proxy, code set termuat oleh job deploy, ekspor 404 dan tanpa menu; nilai `UCMS_ALLOW_FROM` yang salah ditolak `deploy.sh`; backup + latihan restore dengan pembaca `.env` baru.
+
+### Review independen
+**Tidak ada temuan berat**; ekspor benar-benar tertutup saat off. **8 temuan** (3 sedang), semua ditutup.
+
+| Temuan | Perbaikan |
+|---|---|
+| **Sedang:** contoh `MAIL_FROM=UCMS <no-reply@…>` memecah semua skrip yang membaca `.env` (bash membaca `<` sebagai redirect) | `lib.sh` membaca `.env` tanpa menjalankannya; contoh diberi tanda kutip |
+| **Sedang:** setup (1)/(3) mempercayai `X-Forwarded-For` dari rentang privat — lewat proxy Docker, klien bisa memalsukan IP (melewati batas login/MFA/daftar per IP, memalsukan IP di audit) | Bawaan: tidak ada yang dipercaya (`127.0.0.1/32`); setup (2): hanya IP Traefik. Diuji: IP palsu tidak tercatat |
+| **Sedang:** README tidak menyebut bahwa **jalur Traefik → VPS adalah HTTP biasa** (sandi, cookie, data klinis tidak terenkripsi di antara dua server) | Dicatat jelas di README, `.env.example`, dan `traefik/ucms.yml`: **sebelum data pasien sungguhan, pakai jaringan privat atau terowongan WireGuard** antar-server (atau platform final OD-14) |
+| Editor peran menyembunyikan `data.export`, tetapi API tetap memeriksanya → admin tertentu tidak bisa menyimpan peran | Izin kembali ditampilkan |
+| Saat off, ekspor menjawab 401/403/400 sebelum 404 (rutenya ketahuan ada) | Hook paling awal: 404 untuk siapa pun |
+| `UCMS_ALLOW_FROM` salah format → Caddy restart terus, `deploy.sh` tetap bilang "up" | Validasi sebelum deploy; format (spasi, bukan koma) didokumentasikan |
+| Sandi yang diketik lewat HTTP di setup (1) terbawa ke setup (2) | README: ganti sandi staf platform/admin klinik dan `PLATFORM_API_KEY`, atau mulai dari database kosong, sebelum data sungguhan |
+| Dua klaim README keliru (mode API selalu production; `X-Forwarded-Proto` dipakai API) | Dibetulkan |
+
+### Untuk Anda, saat VPS siap
+1. Di VPS: `bash init.sh`, isi IP VPS di `UCMS_PUBLIC_URL` (setup 1 sudah jadi bawaan), `bash deploy.sh`.
+2. Saat domain siap: salin `deploy/vps/traefik/ucms.yml` ke folder konfigurasi dinamis Traefik di traefiksvr (isi domain, IP VPS, `entryPoints`, `certResolver`); arahkan DNS domain ke traefiksvr; di `.env` VPS pindah ke blok (2) dengan `UCMS_ALLOW_FROM` dan `UCMS_TRUSTED_PROXIES` = IP traefiksvr; `bash deploy.sh --no-build`.
+3. Sebelum data pasien sungguhan: jalur Traefik → VPS lewat jaringan privat/WireGuard, `LEGAL_ALLOW_DRAFT=off`, sandi dari masa uji diganti.
+
+---
+
+## 0h. Code set bawaan (OD-05), lisensi dibebaskan, OD-21 resmi — 26 Okt
+
+**Keputusan PO (Firman, 26 Okt):**
+- **CLN-011:** code set **dibundel**, klinik tidak perlu impor sendiri. Yang dipilih: **ICD-10 WHO 2019** dan **ICD-10-CM 2026** (AS). ICD-9-CM tidak.
+- **Lisensi dibebaskan dahulu, UCMS jalan tanpa lisensi** — berlaku untuk lisensi konten code set, lisensi praktisi, dan lisensi pemakaian UCMS.
+- **OD-21 diresmikan:** arah 02 Patient Shell + gerbang pengakuan alergi dari arah 03.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Code set bawaan disimpan **sekali** sebagai katalog sistem bersama (±110 ribu baris), bukan disalin per klinik — sesuai catatan cloud di Function List. Aplikasi hanya bisa membaca.
+- Bawaan per klinik: **ICD-10 WHO saja**; ICD-10-CM dinyalakan di *Settings → Code sets*. Alasannya: WHO adalah edisi yang dipakai di luar AS (termasuk Indonesia); CM berisi 8× lebih banyak kode yang spesifik AS.
+- Impor code set sendiri tetap ada (mis. tindakan, edisi nasional). **Tidak ada code set tindakan bawaan.**
+- Teks kode berbahasa Inggris (sumber aslinya). Kata Indonesia ("demam berdarah") tidak menemukan apa pun; teks bebas tetap bisa.
+- Lisensi: tidak ada kode lisensi yang dibuat atau dimatikan. UCMS memang belum punya kunci lisensi (entitlement hanya dicatat), dan penegakan lisensi praktisi sudah `off` secara bawaan. Yang berubah: halaman praktisi menampilkan lisensi kosong sebagai informasi biasa saat penegakan `off`.
+
+### Yang dibangun (migrasi `0014_bundled_code_sets.sql`, data di `apps/api/db/codesets/`)
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Isi** | ICD-10 WHO 2019: **12.246 kode** (kategori + subkategori; bab dan blok tidak). ICD-10-CM April 2026: **98.147 kode**. Tiap kode menyimpan teks dan penanda *paling spesifik* (`leaf`). Satu file TSV gzip per set + `manifest.json` (penerbit, catatan lisensi, versi berlaku) |
+| **Pemuatan** | `pnpm db:migrate` (juga job `db-migrate` di VPS dan setup uji) memuat set setelah migrasi, sebagai migrator, satu transaksi per set. Set yang sudah dimuat dengan isi sama dilewati; hanya nama, penerbit, dan catatan lisensinya yang mengikuti manifest. Isi edisi yang sudah rilis **tidak pernah ditimpa** (diagnosis menunjuk kodenya): edisi baru = versi baru, penanda *berlaku* pindah ke sana, versi lama tetap ada. ±6 detik pertama kali, sesudahnya nihil |
+| **Indeks per set** | Tiap set punya indeks parsialnya sendiri: trigram GIN (kata), trigram GiST (teks terdekat, KNN), dan kode tanpa huruf besar/titik. Klinik yang hanya memakai WHO tidak pernah membaca 98 ribu baris CM |
+| **Per klinik** | Konfigurasi `clinical.bundled_code_sets` (berlaku-per-tanggal, diaudit). *Settings → Code sets*: bagian **Bundled with UCMS** dengan sakelar per set (penerbit, jumlah kode, catatan lisensi) dan set impor milik klinik di bawahnya. Set yang dimatikan hilang dari pencarian, favorit, dan pengodean baru; diagnosis yang sudah tercatat tetap dengan kode, `set@versi`, dan teksnya |
+| **Pencarian** | Kode persis dulu (huruf besar, titik, spasi diabaikan: `j069` = J06.9), lalu kode berawalan sama, lalu teks yang memuat semua kata (urutan bebas), teks pendek dulu; seri: kode klinik dulu, lalu urutan set klinik. Bila masih ada tempat dan yang diketik kata (bukan kode), teks terdekat untuk salah ketik (`diabtes`, `hipertensi`). Kategori (bukan tingkat paling spesifik) diberi tanda *Category*. Batas waktu 3 detik per pencarian. Terukur lewat API dengan kedua set menyala: **15–80 ms**; salah ketik kata yang ada di puluhan ribu teks CM (`subsequnt`) ±0,5 detik |
+| **Diagnosis** | Kolom baru `system_code_id`; CHECK DB: tidak pernah dua sumber sekaligus, dan teks kode ada tepat bila salah satunya terisi. Kode bawaan diterima dari edisi mana pun dari set yang dinyalakan klinik (pencarian menawarkan edisi berlaku). **Koreksi mempertahankan kode yang sudah tercatat** walau setnya dimatikan sesudahnya. Set milik klinik tidak boleh memakai kunci `icd10_who`/`icd10_cm` |
+| **Favorit** | Per praktisi, tabel `system_code_favourite` (RLS) di samping favorit kode klinik, satu daftar di layar. Favorit **ikut ke edisi baru** (tampil sebagai kode yang sama di edisi berlaku) |
+| **Ekspor penuh** | `system_code_favourite` ikut diekspor; kolom `system_code_id` ditandai `external` di `schema.json` dan dijelaskan di README arsip (katalog bersama bukan data klinik) |
+| **Web** | `/settings/code-sets` (bagian bawaan + milik klinik), daftar hasil pencarian diagnosis dengan nama set + versi dan tanda kategori, bintang favorit yang mengenali edisi lama, `/settings/practitioners` (chip lisensi lunak saat penegakan `off`). Tanpa overflow di pseudo-locale dan di 1024 px |
+
+### Review independen
+Agen terpisah me-review: **tidak ada kebocoran antar-tenant, injeksi SQL, atau jalur tulis ke tabel bersama**. **9 temuan** (1 sedang terkonfirmasi, sisanya sedang-rendah/rendah), semua ditutup dan diuji.
+
+| Temuan | Perbaikan |
+|---|---|
+| **Sedang:** pencarian salah ketik memindai seluruh 110 ribu baris (±1,1 detik; kueri `!!!!` atau kata salah ketik), klinik WHO-saja ikut membaca baris CM | Indeks parsial **per set** (GIN + GiST + kode); teks terdekat lewat KNN GiST dengan LIMIT; tahap salah ketik dilewati untuk kode dan tanda baca; batas waktu 3 detik. Kini 10–80 ms (WHO-saja ±10–60 ms) |
+| Edisi baru membuat favorit hilang dan kode edisi lama ditolak (404) saat diberi bintang atau dikoreksi | Favorit dipetakan ke kode yang sama di edisi berlaku; edisi lama tetap bisa dipakai; koreksi mempertahankan kode yang sudah tercatat |
+| Loader mengabaikan perubahan catatan lisensi/nama di manifest (lisensi WHO nanti tidak akan tampil) | Isi sama → nama, penerbit, lisensi diperbarui |
+| Dua sakelar ditekan cepat → yang kedua menimpa yang pertama | Semua sakelar terkunci selama satu perubahan disimpan; urutan set klinik dipertahankan |
+| Pencarian kode dipenuhi kode tak terkait (J06.9 → Y06.9) | Tahap salah ketik tidak berjalan untuk kode |
+| Teks kode bawaan boleh 1000 karakter, diagnosis hanya 500 | Batas 500 di tabel dan loader |
+| Klinik bisa membuat set sendiri bernama `icd10_who@2019` (tak terbedakan di klaim/laporan) | Kunci bawaan dicadangkan (400) |
+| Halaman praktisi tanpa izin baca konfigurasi menganggap penegakan `off` | Tanpa izin → tampilan hati-hati (seperti penegakan aktif) |
+| `POST /diagnoses` mengembalikan `codeId: null` untuk kode bawaan, beda dengan tampilan kunjungan | Bentuk disamakan |
+
+### Lisensi — yang dicatat
+- **ICD-10 WHO dibundel untuk development dan pilot. Lisensi WHO wajib sebelum UCMS ditawarkan komersial dengan isi ini** (licensing@who.int) — gerbang rilis publik "lisensi code set bersih" di BRD §13.3. Begitu lisensi didapat, cukup ubah catatan lisensi di `manifest.json`; loader memperbaruinya.
+- ICD-10-CM: domain publik.
+- Lisensi praktisi opsional selama penegakan `off`. Peringatan sebelum lisensi kedaluwarsa (bagian ADM-010) **ditunda**.
+- UCMS tanpa kunci lisensi; entitlement hanya dicatat (BRD OD-01 diberi catatan sementara).
+
+### OD-21 — resmi
+Arah 02 Patient Shell + gerbang pengakuan alergi, sudah terpasang sejak irisan klinis (rail menyusut, header pasien dengan pil alergi, `AllergyGate.vue`). `Arah-Design-UI-UCMS.md` kini berstatus *Diputuskan* dengan bagian §0 yang memetakan elemen ke kode. Catatan: gerbang konsultasi ditegakkan di layar; di server yang ditegakkan peninjauan alergi saat tanda tangan resep dan penyerahan obat.
+
+Dokumen yang diperbarui: BRD v1.3 §15.2 (OD-05, OD-21 diputuskan; OD-14 sementara; catatan OD-01 dan OD-10), §4.7, UC-06, §13.3 · `Arah-Design-UI-UCMS.md` · Function List (`FR-CLN-011`).
+
+### Belum termasuk
+Code set tindakan bawaan, edisi ICD-10 nasional (impor sebagai set klinik), teks kode terjemahan, ICD-11, penegakan gerbang alergi di server saat tanda tangan kunjungan, peringatan lisensi praktisi sebelum kedaluwarsa.
+
+---
+
+## 0g. Server development — OD-14 sementara — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** aplikasi di-deploy di **VPS development pada cloud lokal**; PostgreSQL **sementara di server yang sama** dengan aplikasi. Platform cloud final (OD-14) tetap terbuka.
+
+Yang dibangun — `deploy/vps/` (runbook: `deploy/vps/README.md`):
+
+| Bagian | Isi |
+|---|---|
+| **Stack** | Docker Compose satu server: **Caddy** (HTTPS otomatis Let's Encrypt; satu alamat — `/v1/*` dan `/health` ke API, sisanya ke web), **API** (`NODE_ENV=production`, cookie Secure), **web**, **PostgreSQL 18** di jaringan internal tanpa port publik dan tanpa jalur keluar, job sekali-jalan bootstrap (role `NOSUPERUSER NOBYPASSRLS`) + migrasi di setiap deploy. Hanya port 80/443 yang dibuka. Log kontainer dirotasi 10 MB × 5 |
+| **Skrip** | `init.sh` (semua sandi & kunci dibangkitkan ke `.env` mode 600), `deploy.sh` (build dari checkout, image lama disimpan `:previous`, migrasi, tunggu sehat), `rollback.sh` (kembali ke image sebelumnya; DB tidak dimundurkan — migrasi maju-saja), `backup-now.sh`, `restore-drill.sh`, `restore.sh` |
+| **Backup** | Dump seluruh database tiap malam pukul 02:00 WIB (dicek bisa dibaca, checksum), simpan 14 harian + 8 mingguan. Latihan restore ke database cadangan mencetak RTO dan RPO; restore sungguhan meminta ketik `RESTORE`, membuat backup pengaman dulu, lalu restore → migrasi → nyalakan lagi |
+| **Mode lain** | Di belakang reverse proxy yang sudah ada (mis. Traefik di server lain): Caddy HTTP biasa di port pilihan + IP proxy dipercaya untuk `X-Forwarded-For`. Hanya IP tanpa domain: mode development (khusus uji, tanpa data pasien sungguhan) |
+
+Diuji ujung ke ujung di workspace: deploy baru, HTTPS lewat proxy, pendaftaran → verifikasi e-mail → MFA, impor lewat web, ekspor data penuh dialirkan lewat proxy (ZIP valid), backup, latihan restore, restore sungguhan, rollback, dan mode HTTP di belakang proxy lain. Dua bug skrip ditemukan saat uji dan diperbaiki: jalur file backup tanpa `./`, dan `docker compose exec` yang menelan input konfirmasi.
+
+Yang perlu disiapkan di VPS: Docker Engine 24+ dengan Compose, minimal 2 vCPU / 4 GB RAM / 20 GB disk, domain dengan A record ke VPS, port 80 & 443 terbuka.
+
+Belum dipenuhi oleh satu server (menunggu OD-14 final): deploy tanpa downtime (G-4; aplikasi restart beberapa detik), point-in-time recovery dan backup di luar server secara bawaan (G-5; RPO dump malam ≤ 24 jam — **salin `backups/` dan `.env` ke mesin lain tiap malam**), metering per klinik (G-9), halaman status.
+
+---
+
+## 0f. Pelengkap P0: consent, template dokumen, impor master data, ekspor data penuh (Fase 2) — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** "pelengkap P0" → `PAT-008` consent, `ADM-011` template dokumen, `ADM-016` impor master data, `PLT-015` ekspor data penuh.
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Teks formulir consent ditulis klinik sendiri.** UCMS tidak membawa teks hukum; layar menawarkan draf saran untuk diedit. Formulir **tidak pernah diedit**: perubahan = versi baru, nomornya diberi DB. Keputusan pasien juga append-only; penarikan = keputusan baru.
+- Pasien harus diberi **versi formulir yang berlaku**; keputusan atas versi lama ditolak. Consent wajib (default: pemrosesan data) **hanya ditandai** di rekam pasien — **pelayanan tidak pernah diblokir**.
+- Consent pemrosesan data juga mencakup Syntechmi sebagai pemroses (perubahan cloud di BRD). Consent komunikasi menyimpan kanalnya; tidak ada kanal yang tercentang otomatis.
+- Template dokumen = **konfigurasi berlaku-per-tanggal** per klinik atau per site, jadi riwayatnya = riwayat konfigurasi (ADM-017). Logo disimpan sebagai gambar kecil (PNG/JPEG/WebP, ±150 KB, diperkecil di browser; SVG ditolak).
+- API cetak hanya **membaca** isian opsional (alamat pasien, diagnosis, SIP) **bila template mencetaknya**.
+- Impor **membuat** data baru. Harga adalah pengecualian: harga baru berlaku sejak sekarang. Data yang sudah ada belum bisa diperbarui lewat impor.
+- Impor **lisensi praktisi** hanya untuk **akun pengguna yang sudah ada** (dicocokkan e-mail), karena akun membawa peran dan hak, jadi dibuat di *Settings → Users*. Kolom lisensi yang tidak ada di file tidak diubah.
+- Impor sekali jalan maksimal **5.000 baris dan 10 MB**; file yang lebih besar dipecah.
+- **Ekspor data penuh** hanya untuk pemegang `data.export` (Clinic Admin), satu ekspor sekaligus per klinik, format CSV atau JSON Lines. **Arsip berisi seluruh rekam klinis**, padahal di aplikasi Clinic Admin tidak bisa membaca isi klinis. Ini sesuai BR-026 (klinik boleh membawa semua datanya), tetapi **perlu dikonfirmasi**: alternatifnya, ekspor penuh mensyaratkan juga `clinical.read`. Untuk sekarang halaman ekspor memberi peringatan.
+
+### Yang dibangun (migrasi `0013_p0_completion.sql`)
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Consent** (FR-PAT-008) | Tiga jenis: tindakan/perawatan, penggunaan data kesehatan (`data_processing`), dihubungi (kanal SMS, e-mail, telepon, WhatsApp, pos). Formulir per jenis, berversi, append-only (`consent_form`). Keputusan (setuju / menolak / menarik; tanda tangan kertas, elektronik, lisan; oleh pasien atau wakil dengan nama + hubungan; catatan) = baris baru di `patient_consent`, terikat ke versi formulir. DB menolak: penarikan tanpa persetujuan sebelumnya, wakil tanpa nama/hubungan, kanal tanpa persetujuan komunikasi, formulir jenis lain; waktu dicap DB setelah kunci pasien. Rekam pasien menandai consent wajib yang belum ada atau versinya sudah lama. Formulir cetak dengan garis tanda tangan. Baca dan cetak tercatat |
+| **Template dokumen** (FR-ADM-011) | Kop surat (logo; nama resmi atau nama klinik; alamat, telepon, e-mail, nomor izin on/off; hingga 4 baris tambahan) dan per dokumen: **resep** (umur, alamat, alergi, diagnosis, SIP; A5/A4), **kuitansi** (kasir, referensi; A5/A4/**rol 80 mm**), **invoice** (alamat pasien, pajak per tarif, instruksi pembayaran), **ringkasan kunjungan** (tanda vital, diagnosis, tindakan, rencana, resep, kontrol), masing-masing dengan judul, footer, kertas. Per klinik atau per site, berlaku-per-tanggal, riwayat tersimpan. Kop yang sama dipakai formulir consent, paket klaim, dan closing kasir. Pratinjau langsung saat mengedit |
+| **Impor master data** (FR-ADM-016) | Template **.xlsx** (sheet *Data* dengan semua kolom berformat Teks + sheet *Columns* yang menjelaskan tiap kolom) atau CSV untuk **pasien** (satu kolom per tipe identifier klinik), **lisensi praktisi**, **layanan** (+ harga umum), **harga** per daftar harga, **obat & BMHP** (+ harga), **penjamin**; code set tetap lewat *Settings → Code sets*. File (CSV UTF-8 dengan `,` `;` atau tab, atau .xlsx) **dicek dulu**: setiap masalah per baris dan kolom (format, kolom wajib & aturan identifier klinik, duplikat di file dan di klinik, site/pajak/layanan/pengguna yang tidak dikenal) dan peringatan (kemungkinan pasien ganda lewat identifier, nama + tanggal lahir, atau telepon; daftar harga yang belum dipakai; file yang sama pernah diimpor). Laporan bisa diunduh CSV. **Impor = file yang sama dengan yang dicek** (SHA-256), hanya bila tanpa error dan peringatan sudah diterima, **semua atau tidak sama sekali** dalam satu transaksi. Setiap rekam diaudit seperti input tangan (dengan id impor dan nomor baris); impor tercatat di riwayat. Uang dalam satuan utama mata uang; pemisah ribuan ditolak, tidak ditebak (`150.000` ditolak). Angka panjang yang dipendekkan Excel (`3.2E+15`) ditolak |
+| **Ekspor data penuh** (FR-PLT-015, BR-026) | ZIP dari **satu snapshot konsisten** (REPEATABLE READ), dialirkan tanpa ditampung di memori: satu CSV (RFC 4180; sel kosong = NULL, `""` = teks kosong; waktu ISO 8601 UTC) atau JSON Lines per tabel, `schema.json` (kolom, tipe, nullable, primary key, foreign key), `README.md`, `manifest.json`, `SHA256SUMS`. Hanya tabel ber-RLS paksa dengan kolom tenant, lewat RLS **dan** filter tenant eksplisit. Kredensial tidak ikut (hash sandi, rahasia MFA, kode pemulihan, sesi, token, antrean e-mail). Diaudit sebelum byte pertama. Satu ekspor per klinik (kunci DB, lintas instance), maks 2 per instance API; unduhan yang berhenti 60 detik dihentikan. ZIP64 bila > 4 GiB. Diverifikasi dengan Python `zipfile` dan `sha256sum -c` |
+| **Web** | *Settings → Consent forms* (`/settings/consents`), kartu *Consents* + tanda di kepala rekam pasien, `/print/consent/:id`; *Settings → Documents* (`/settings/documents`: tab kop & 4 dokumen, unggah logo, pratinjau, pilihan site, riwayat); *Settings → Import data* (`/settings/import`: template, cek, laporan, terima peringatan, impor, riwayat); *Settings → Export all data* (`/settings/export`: CSV/JSON Lines, ditulis langsung ke file pilihan pengguna di Chrome/Edge). Semua halaman cetak memakai kop klinik. Tanpa overflow di pseudo-locale |
+
+### Review independen
+Agen terpisah me-review: **13 temuan**. Dua yang paling berat: file kecil yang bisa membekukan API, dan file besar yang menghabiskan memori. Semua ditutup dan diuji; satu temuan kebijakan dicatat sebagai keputusan untuk dikonfirmasi (lihat di atas).
+
+| Temuan | Perbaikan |
+|---|---|
+| **Berat:** file .xlsx ratusan byte dengan tag yang tidak ditutup membekukan event loop (regex kuadratik); cukup peran Farmasi | Pembaca XML satu arah (`indexOf`, tanpa regex backtracking); 300.000 tag tak tertutup ditolak < 0,5 detik |
+| **Berat:** batas 5.000 baris baru dicek setelah seluruh file diurai — CSV 10 MB berisi baris kosong membuat Node kehabisan memori; bom deflate .xlsx ±1 GB RAM | Baris dihitung saat dibaca, baris kosong tidak disimpan, berhenti di baris ke-5.001; part .xlsx maks 32 MB |
+| Peran Farmasi bisa mengubah pajak obat lewat impor (jalur manual butuh `config.manage`) | Kolom harga **dan** pajak obat butuh `config.manage` |
+| Klien yang berhenti membaca menahan koneksi DB dan snapshot tanpa batas; kunci ekspor hanya per proses | 60 detik tanpa data → dihentikan; `idle_in_transaction_session_timeout`; kunci advisory DB lintas instance; maks 2 ekspor per instance |
+| Impor lisensi tanpa kolom lisensi menghapus lisensi yang ada (dokter tidak bisa tanda tangan bila penegakan `block`) | Hanya kolom yang ada di file yang diubah; diuji |
+| Referensi karakter di luar Unicode di .xlsx → HTTP 500 | Diganti �; kesalahan lain dari workbook → `FILE_UNREADABLE` |
+| Dua keputusan consent bersamaan bisa tercatat dengan urutan waktu terbalik | Waktu dicap `clock_timestamp()` setelah kunci pasien |
+| Tanda kutip CSV yang tidak ditutup menelan sisa file tanpa error | `CSV_QUOTE` dengan nomor baris |
+| Browser menampung seluruh ZIP ekspor di memori | Ditulis langsung ke file (File System Access); Firefox/Safari tetap unduhan biasa |
+| UI: tab laporan impor tidak pindah ke *Errors* saat impor ditolak; tanggal jadwal terbawa ke tab dokumen lain; kanal SMS tercentang otomatis | Diperbaiki |
+| (Ditemukan saat review) Excel memotong NIK 16 digit menjadi 15 digit di kolom *General* | Template berformat Teks; angka `E+` ditolak dengan pesan jelas |
+
+Batasan yang dicatat:
+- Unduhan langsung-ke-file hanya di Chrome/Edge; di Firefox/Safari arsip ditampung dulu di memori browser.
+- Pasien hasil impor belum punya consent (rekamnya akan ditandai).
+- Sheet *Columns* di template dan pesan error API berbahasa Inggris (layar memakai katalog terjemahan).
+
+### Belum termasuk
+Membuat akun pengguna dari file praktisi, memperbarui data yang ada lewat impor, consent di tablet dengan tanda tangan digambar, ekspor terjadwal ke penyimpanan milik klinik, ekspor FHIR (FR-INT-004).
+
+---
+
+## 0e. Irisan MVP dasbor & laporan inti (Fase 2) — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** "ok" atas rekomendasi berikutnya → **Dasbor & laporan inti**: dasbor operasional (FR-ADM-008), laporan inti (FR-ADM-015), ekspor laporan (FR-ADM-009).
+
+Keputusan yang saya ambil dan bisa diubah:
+- Laporan dibaca **langsung dari tabel operasional** (tanpa salinan data, tanpa gudang data). Migrasi `0012_reporting.sql` hanya menambah indeks, plus kolom kategori pada baris invoice (lihat review).
+- **Angka periode lampau tidak berubah** (FR-LAP-16): setiap angka diberi tanggal oleh kejadian yang tidak bergeser — mulai kunjungan, finalisasi invoice (+) dan void (−, **di periode void**), penerimaan pembayaran (refund −), mutasi stok. Status kunjungan (ditandatangani / belum / batal) dinilai **per akhir periode** dari waktu kejadiannya; diagnosis diambil dari **versi rekam medis yang ditandatangani** sebelum akhir periode, jadi koreksi belakangan masuk ke periode berikutnya.
+- Hari = hari kalender klinik di zona waktunya (zona site bila satu site dipilih, atau bila pengguna hanya bekerja di satu site). Periode maksimal 366 hari; default bulan berjalan. Piutang selalu per hari ini.
+- Siapa melihat apa (BRD §3.1): manajer (`reports.aggregate`) dan admin (`reports.full`) semua laporan seluruh klinik; dokter (`reports.own_activity`) kunjungan & diagnosis **miliknya**; farmasi (`reports.pharmacy`) stok; kasir (`reports.cashier`) pembayaran & closing **miliknya**. Pengguna yang dibatasi ke site tertentu hanya melihat site itu. **Tidak ada laporan yang menyebut pasien.**
+- Siapa pun yang boleh melihat laporan boleh mengekspornya; setiap lihat dan ekspor (termasuk cetak/PDF) diaudit. `data.export` dicadangkan untuk ekspor data penuh (PLT-015).
+- Grafik memakai palet biru/oranye yang lolos validasi buta warna di mode terang & gelap (teal merek terlalu pucat untuk membedakan seri); setiap nilai grafik juga ada di tabel.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Dasbor** (FR-ADM-008) | Beranda "Today" per site: **meja depan** (janji temu, antrean, pendaftaran baru), **hari klinis saya** (antrean saya, kunjungan, rekam medis belum ditandatangani), **farmasi** (resep menunggu, diserahkan hari ini, stok rendah, hampir/sudah kedaluwarsa), **kasir** (kunjungan belum ditagih, draf, saldo pasien, yang saya terima hari ini), dan untuk manajer/admin **angka klinik** (hari ini, bulan berjalan, piutang, tren 14 hari). Hanya hitungan & jumlah; setiap kotak membuka daftar kerja terkait. Diperbarui tiap menit; pilihan site untuk klinik multi-site |
+| **7 laporan** (FR-ADM-015) | **Pendapatan** (per kategori, layanan/item, penjamin, metode bayar, hari) · **Pembayaran** (per metode, hari, kasir, closing) · **Piutang** (pasien & tiap penjamin, aging 0–30/31–60/61–90/>90) · **Pajak** (per tarif: DPP, pajak) · **Kunjungan** (per hari & dokter, janji temu, tidak hadir, pasien baru) · **Diagnosis** teratas (50) · **Stok** (awal, masuk, diserahkan, penyesuaian, akhir per item) |
+| **Ekspor** (FR-ADM-009) | CSV (judul, ringkasan, semua tabel — atau satu tabel saja), **XLSX** (sheet Ringkasan + satu sheet per tabel, angka sebagai angka, total tebal; penulis OOXML sendiri tanpa dependensi), **cetak/PDF**. Teks yang tampak seperti rumus spreadsheet ditulis sebagai teks |
+| **Web** | Beranda baru, menu *Reports* (hanya untuk peran berlaporan), `/reports` (tab per laporan, periode cepat/kustom, site, kotak ringkasan, grafik kolom/garis/batang, tabel dengan total, ekspor), `/print/report/:key` |
+
+### Review independen
+Agen terpisah me-review: **1 tinggi, 7 sedang, 15 rendah**. Semua ditutup dan diuji kecuali yang dicatat sebagai batasan.
+
+| Temuan | Perbaikan |
+|---|---|
+| **Tinggi:** typecheck CI (yang juga memeriksa berkas uji) merah karena satu baris uji — uji laporan tidak akan jalan di CI | Diperbaiki; typecheck API & web 0 error |
+| Kunjungan & diagnosis periode lampau berubah bila kunjungan ditandatangani/dibatalkan/dikoreksi belakangan | Status dinilai per akhir periode dari waktu kejadian; diagnosis dari versi bertanda tangan; diuji dengan kunjungan bertanggal mundur dan koreksi |
+| Pendapatan per kategori ikut berpindah bila kategori layanan diubah | Kategori **disimpan di baris invoice** oleh DB (migrasi 0012, isi ulang baris lama) |
+| Satu kode ICD jadi dua baris bila code set diimpor versi baru | Dikelompokkan per kode tanpa versi; diuji |
+| Kasir melihat total uang masuk seluruh site di dasbor | Kasir hanya "yang saya terima"; total site untuk manajer/admin |
+| Tiga kotak farmasi di dasbor membuka halaman 404 | Ke daftar stok dengan filter (rendah / hampir / kedaluwarsa) |
+| Saldo di dasbor dihitung per invoice dengan fungsi (lambat untuk ribuan invoice, tiap menit) | Satu kali agregasi berkelompok |
+| Uji kurang: pengguna terbatas site, kebocoran "milik saya", penjamin, refund, void dari draf, tengah malam zona klinik, nama berbahaya di CSV | Semua ditambahkan (31 uji integrasi + 6 uji unit API + 4 uji unit web) |
+| Rendah: format XLSX angka bulat ("100."), XLSX satu tabel, jumlah pembayaran di closing termasuk refund, zona waktu pengguna satu site, pilihan site menampilkan site yang tidak boleh, tanggal bergeser di zona UTC+12, tautan dasbor ke laporan tanpa site, teks bebas satu pasien tampil di laporan agregat, cetak tidak dicatat sebagai ekspor, kode galat ekspor hilang, urutan cek site, label "Invoices" ganda, site tutup tak bisa dilaporkan, persen di cetak | Semua diperbaiki (teks diagnosis bebas yang hanya dari satu pasien dihitung tetapi tidak didaftar di tampilan seluruh klinik; baris tagihan teks bebas digabung sebagai "Other") |
+
+Batasan yang dicatat:
+- Ekspor berlabel bahasa Inggris (katalog server baru punya `en`).
+- Janji temu dihitung pada jam yang tercatat sekarang (janji yang dijadwal ulang ikut berpindah).
+- Zona waktu yang dipakai adalah pengaturan saat ini; mengganti zona setelah go-live menggeser batas hari periode lampau.
+
+### Belum termasuk
+Indikator yang bisa dikonfigurasi (FR-LAP-17), laporan terjadwal/dikirim e-mail, konsolidasi multi-cabang di luar filter site (FR-ADM-002), perbandingan dengan periode sebelumnya, laporan SATUSEHAT/BPJS/Dinas Kesehatan.
+
+---
+
+## 0d. Irisan MVP penjamin & asuransi (Fase 2) — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** "kerjakan task berikut" → **Penjamin & asuransi**: master penjamin, kepesertaan pasien, split billing per penjamin, piutang (BIL-013, 014, 017, PAT-013), paket dokumen klaim (BIL-015), dan daftar harga per penjamin (BIL-002).
+
+Keputusan yang saya ambil dan bisa diubah:
+- Aturan cakupan dasar = **kontrak** penjamin (berlaku dari–sampai) yang menyebut **jenis tagihan** yang ditanggung: kategori layanan (konsultasi, tindakan, laboratorium, radiologi, BMHP, administrasi, lain-lain) dan obat. Belum ada plafon/limit per plan atau iur biaya (co-pay) — keduanya memecah satu baris ke dua pihak, sedangkan BR-023 meminta satu baris = satu penanggung.
+- Setiap penjamin punya **daftar harga** (boleh dipakai bersama penjamin lain). Baris penjamin diberi harga dari daftarnya; bila daftarnya belum punya harga item itu, berlaku harga umum (self-pay).
+- Invoice baru otomatis memakai **satu-satunya** kepesertaan pasien yang berlaku di tanggal layanan. Bila ada beberapa, kasir memilih; bila tidak ada yang berlaku, invoice bayar sendiri dan alasannya ditampilkan (UC-05).
+- Kasir boleh **menolak** baris yang ditanggung ke pasien (mis. asuransi menolak) dengan alasan. **Mengirim** baris yang tidak ditanggung ke penjamin (persetujuan khusus) perlu orang berwenang (`billing.void_refund.authorize`).
+- Klaim = bagian penjamin dari invoice final, **ditulis DB sendiri** saat finalisasi. Status: open → submitted → partly paid → paid / written off / void.
+- Pembayaran penjamin dicatat di invoice (party = penjamin), ikut closing kasir yang mencatatnya.
+- Paket dokumen klaim hanya untuk yang menyiapkan klaim (`billing.invoice.create`) karena berisi diagnosis; tidak untuk pendaftaran/manajer.
+
+### Yang dibangun (migrasi `0011_payers.sql`)
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Master penjamin** (FR-BIL-013) | Asuransi / TPA / perusahaan / lainnya, kode unik, daftar harga, kontak. Kontrak dengan masa berlaku dan jenis tagihan yang ditanggung; kontrak satu penjamin tidak pernah bertumpuk (EXCLUDE), hanya tanggal akhirnya yang bisa diubah. Kontrak baru tanpa tanggal akhir menutup kontrak terbuka sehari sebelumnya. Penjamin dinonaktifkan, tidak dihapus |
+| **Daftar harga per penjamin** (FR-BIL-002) | Tarif per daftar harga (`self_pay` atau daftar penjamin) dengan aturan yang sama: tidak mundur tanggal, tidak bertumpuk. Layar *Services & prices* bisa memilih daftar harga dan menampilkan harga umum sebagai cadangan |
+| **Kepesertaan pasien** (FR-PAT-013) | Penjamin, nomor peserta (satu nomor aktif per penjamin), plan, masa berlaku, aktif/tidak. Tidak bisa dipindah ke pasien/penjamin lain, tidak dihapus. Dicatat pendaftaran atau kasir di halaman pasien |
+| **Split billing** (FR-BIL-014, UC-05, BR-023) | Setiap baris ke penjamin atau pasien sesuai kontrak, dengan harga pihak itu; pemindahan melawan kontrak tercatat alasan + siapa; "baca ulang tagihan" mempertahankan pilihan itu; baris yang pindah pihak meninggalkan harga pengecualiannya. DB menolak: baris penjamin tanpa penjamin invoice, penjamin yang bukan kepesertaan pasien itu, finalisasi bila penjamin tidak berlaku di tanggal layanan, baris melawan kontrak tanpa alasan/pelaku, harga penjamin ditagihkan ke pasien, baris tarif dengan harga lain dari tarifnya, baris penjamin dengan harga umum padahal daftar penjamin punya harga, serta menggeser tanggal layanan atau waktu acuan harga. Finalisasi mengunci (shared) kepesertaan, penjamin, kontrak, dan layanan yang dinilainya |
+| **Klaim & pembayaran** (FR-BIL-014/017) | Pasien membayar paling banyak bagiannya (deposit dihitung — melebihi bagian pasien tampil sebagai masalah di draf), penjamin paling banyak sisa klaimnya; refund kembali ke pihak yang membayar. Write-off menutup **tepat** sisa klaim, dengan alasan, oleh orang berwenang, dengan waktu yang dicap DB. Refund penjamin setelah write-off membuka kembali sebanyak itu (bisa dibayar/di-write-off lagi, atau semua di-refund lalu invoice di-void). Tanggal pengajuan klaim di antara finalisasi dan hari ini |
+| **Piutang** (FR-BIL-017) | Per penjamin: sisa, bagian yang sudah diajukan, aging 0–30 / 31–60 / 61–90 / >90 hari sejak finalisasi (per hari ini atau tanggal ke depan); per pasien: sisa bagian pasien (total menghitung semua, daftar 500 tertua); daftar klaim per penjamin dan status, difilter di SQL. Daftar "terbuka" kasir = pasien masih berutang |
+| **Paket dokumen klaim** (FR-BIL-015) | Satu lembar cetak/PDF per klaim: penjamin, nomor peserta & plan saat finalisasi, pasien, ringkasan kunjungan (dokter + SIP, keluhan, diagnosis berkode, tindakan — **hanya bila kunjungan sudah ditandatangani**), rincian baris penjamin + jumlah klaim, baris pasien terpisah beserta alasan pemindahan. Setiap cetak diaudit |
+| **Web** | `/settings/payers` (penjamin, kontrak), pilihan daftar harga di `/settings/services`, kartu *Guarantors* di halaman pasien, kartu *Guarantor* + kolom *Billed to* + kartu *Claim* di invoice (pilih penjamin, alokasi ulang, pindah baris dengan alasan, ajukan klaim, catat pembayaran penjamin, write-off), `/cashier/receivables` (per penjamin dengan aging, klaim, pasien), `/print/claim/:id`, invoice & kuitansi cetak menampilkan bagian penjamin/pasien. Tanpa overflow di pseudo-locale |
+
+### Review independen
+Agen terpisah me-review: **3 tinggi, 10 sedang, 10 rendah**, sebagian besar dibuktikan dengan SQL/probe. Semua ditutup dan diuji, kecuali yang dicatat sebagai batasan.
+
+| Temuan | Perbaikan |
+|---|---|
+| **Tinggi:** paket klaim (diagnosis) bisa dibuka pendaftaran, dokter, dan manajer lewat `billing.invoice.read`, termasuk diagnosis kunjungan yang belum ditandatangani | Hanya `billing.invoice.create`; isi klinis hanya untuk kunjungan bertanda tangan; uji 403 |
+| **Tinggi:** "baca ulang tagihan" membuang pilihan kasir (baris yang ditolak asuransi kembali ke penjamin) | Pilihan dibawa per tagihan kunjungan; uji diperbaiki |
+| **Tinggi:** tanggal layanan draf bisa digeser lewat SQL untuk lolos cek cakupan (dan memundurkan acuan harga) | Tanggal layanan & waktu acuan harga dikunci; saat INSERT harus sesuai kunjungan/hari ini |
+| Harga baris penjamin bisa dinaikkan lewat SQL; baris penjamin memakai harga umum padahal ada harga penjamin | Dicek DB saat finalisasi |
+| Invoice dengan klaim sebagian dibayar lalu di-write-off tidak pernah bisa di-void | Refund penjamin setelah write-off diizinkan (membuka kembali), write-off berikutnya menutup sisanya |
+| Ajukan klaim bersamaan dengan write-off → deadlock | Urutan kunci sama (invoice, lalu klaim) |
+| Finalisasi tidak menunggu perubahan kepesertaan/kontrak/kategori yang bersamaan | Baris yang dinilai dikunci shared |
+| Kasir sendirian bisa menagihkan baris tak ditanggung ke penjamin, tanpa jejak pelaku | Perlu otorisasi; pelaku disimpan (DB mewajibkan) dan alasan tampil di paket klaim |
+| Tombol *Make final* aktif padahal deposit melebihi bagian pasien | Masalah `DEPOSIT_EXCEEDS_PATIENT_PART` + baris "Patient still to pay" |
+| Daftar kasir menampilkan utang penjamin sebagai saldo pasien | Saldo pasien; "terbuka" = pasien masih berutang |
+| Harga pengecualian ikut pindah pihak | Ditinggalkan; harga dari daftar pihak baru |
+| Kontrak berbatas menutup kontrak terbuka → celah cakupan | Hanya kontrak tanpa akhir yang menutup otomatis |
+| Atribusi klaim bisa dipalsukan (waktu write-off, tanggal pengajuan masa depan, alasan tanpa write-off) | Waktu dicap DB, tanggal dibatasi, constraint diperketat |
+| Rendah: pilihan pindah pihak tertinggal saat layanan baris diganti; kartu penjamin invoice final memakai kepesertaan hari ini; tombol yang pasti 409; tanggal "hari ini" UTC di dialog; dialog tambah baris hanya harga umum; batas baris piutang menjadi total; perpindahan otomatis tidak diaudit; cadangan mata uang | Semua diperbaiki (plan disimpan di klaim; total piutang dihitung SQL; perpindahan dicatat `invoice.allocated`) |
+
+Batasan yang dicatat:
+- Tanggal layanan saat INSERT lewat SQL diberi toleransi ±1 hari (zona site vs zona klinik bisa berbeda); API selalu memakai tanggal kunjungan.
+- Klaim, piutang, dan paket klaim belum dibatasi per site (sama dengan daftar invoice yang sudah ada).
+- Piutang hanya dalam mata uang klinik saat ini.
+
+### Belum termasuk
+Plafon/limit per plan dan iur biaya (co-pay) yang memecah satu baris, surat jaminan / pre-otorisasi, pengajuan klaim elektronik (BPJS / portal asuransi), pencocokan remitansi penjamin, nota kredit.
+
+---
+
+## 0c. Irisan MVP farmasi & stok (Fase 2) — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** "ke farmasi dahulu" — setelah janji temu, lanjut **farmasi**. Setelah selesai: **mode tagih `dispensed` menjadi default**, dan **OTC ditunda**.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Katalog obat yang sudah ada menjadi master obat & BMHP: ditambah jenis (obat / BMHP) dan stok minimum per site.
+- Stok per site dalam **batch** (nomor batch + tanggal kedaluwarsa). Satu nomor batch per item dan site punya satu tanggal ED.
+- "Kedaluwarsa" dinilai dengan kalender site: batch masih boleh diserahkan sampai tanggal ED-nya.
+- Penagihan obat diatur di *Billing settings*: **`dispensed`** (yang diserahkan farmasi yang ditagih — **default**, keputusan PO) atau **`prescribed`** (yang diresepkan, untuk klinik yang menyerahkan obat tanpa layar farmasi). Klinik yang belum memakai layar farmasi harus memilih `prescribed`, karena di mode default obat baru tertagih saat diserahkan lewat farmasi.
+- Substitusi obat dicatat dengan dokter yang menyetujui dan alasannya (persetujuan lisan/telepon), jumlah sama dengan yang diresepkan.
+- Penjualan bebas (OTC, FR-PHM-010) **ditunda** (keputusan PO).
+
+### Yang dibangun (migrasi `0009_pharmacy.sql` + `0010_pharmacy_hardening.sql`)
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Penerimaan barang** (FR-PHM-002, 005) | Supplier, no. surat jalan/faktur, tanggal terima (tidak boleh di masa depan), per baris item + batch + ED + jumlah + biaya. Batch kedaluwarsa ditolak; batch yang sama dengan ED lain ditolak. Sekali diposting tidak diedit — koreksi lewat penyesuaian. Request yang diulang (klik dua kali, koneksi putus) diposting sekali |
+| **Kartu stok** (FR-PHM-006, BR-024) | Ledger `stock_movement` append-only, **ditulis oleh DB sendiri** dari baris dokumen (penerimaan, penyerahan, penyesuaian) dan harus sama persis dengan baris itu. Stok batch hanya bergerak lewat ledger, **tidak pernah negatif**, dan saat commit harus sama dengan saldo ledger terakhir. Tidak ada UPDATE/DELETE. Saldo per batch dan per item ditampilkan per gerakan |
+| **Penyerahan obat** (FR-PHM-003…005, 007; UC-04) | Worklist resep final per site. Review menampilkan alergi pasien. Usulan **FEFO** (ED terdekat dulu), dibagi adil bila dua baris resep memakai item yang sama. Bisa sebagian (sisanya tetap di worklist), memilih item katalog untuk baris resep teks bebas, **substitusi** dengan dokter penyetuju + alasan (alergi dicek ulang; bila cocok wajib alasan), atau **menutup sisa** dengan alasan. DB menolak: lebih dari yang diresepkan, batch kedaluwarsa, resep belum final/dibatalkan/sudah ditutup, penyetuju yang bukan dokter aktif. Resep yang sudah habis diserahkan tidak bisa dibatalkan dokter. Status Sebagian diserahkan / Diserahkan (BRD §7.1) tampil juga di layar dokter |
+| **Tagihan** (FR-BIL-003, UAT-009) | Mode `dispensed` (**default**): baris yang diserahkan masuk ke invoice draft kunjungan dalam transaksi yang sama; kunjungan yang ditagih belakangan ikut membawanya; bila invoice kunjungan sudah final, masuk ke **tagihan susulan** pasien (yang dibatalkan akan terkumpul lagi di tagihan berikutnya). DB menolak menagih satu baris dua kali, ke pasien lain, atau melebihi yang diserahkan — dan satu baris resep ditagih **satu cara saja** (sebagai resep atau sebagai penyerahan), meski pengaturannya diganti di tengah jalan. Mode `prescribed`: resep yang dibatalkan setelah sebagian diserahkan, atau sisanya ditutup farmasi, ditagih sebanyak yang diserahkan |
+| **Penyesuaian & stock opname** (FR-PHM-009) | Selalu dengan alasan (diaudit). Jumlah yang dilihat petugas ikut dikirim; bila stok sudah bergerak sejak itu → `STOCK_CHANGED`, hitung ulang. Opname memposting selisih (hitung − sistem) dan mencatat hasil hitung yang cocok |
+| **Peringatan** (FR-PHM-008) | Stok terpakai ≤ minimum (0 = saat habis), batch ber-stok yang ED-nya dalam `pharmacy.near_expiry_days` (default 90, per site), stok kedaluwarsa |
+| **Web** | `/pharmacy` (perlu diserahkan, sudah diserahkan per hari, stok + filter, penerimaan, penyesuaian & opname, chip peringatan, refresh otomatis 30 dtk), `/pharmacy/prescriptions/:id` (review + penyerahan), `/pharmacy/stock/:id` (batch, kartu stok, penyesuaian, opname), `/print/label/:id` (etiket per obat, aturan pakai dalam bahasa pengguna), stok minimum & jenis di katalog obat, pilihan `dispensed` di Billing settings, pemberitahuan "masih menunggu farmasi" di invoice. Tanpa overflow di pseudo-locale dan di 1024 px |
+
+### Review independen
+Agen terpisah me-review: **15 temuan** (1 tinggi), sebagian besar dibuktikan dengan probe. Semua ditutup dan diuji di migrasi `0010` dan kode, kecuali satu catatan yang berlaku di seluruh aplikasi.
+
+| Temuan | Perbaikan |
+|---|---|
+| **Tinggi:** role aplikasi bisa membuat trigger sementara dan menaikkan stok tanpa ledger / memalsukan baris ledger | Hak TEMP dicabut dari role aplikasi; baris ledger harus sama dengan baris dokumennya; saat commit stok batch harus sama dengan saldo ledger. Probe reviewer diulang: ketiga lapis menolak |
+| Ganti mode tagih (prescribed ↔ dispensed) menagih obat yang sama dua kali | Satu baris resep hanya ditagih satu cara (DB + layanan) |
+| Usulan FEFO untuk dua baris item yang sama memesan batch yang sama dua kali | Usulan dibagi antar baris (API dan layar) |
+| Dokter membatalkan bersamaan dengan farmasi menyerahkan → deadlock | Urutan kunci sama dengan dokter (kunjungan, lalu resep) |
+| Tagihan susulan yang di-void membuat baris obat tidak tertagih | Dikumpulkan lagi oleh tagihan susulan berikutnya atau tagihan baru pasien |
+| Mode prescribed: resep yang dibatalkan setelah sebagian diserahkan tidak tertagih sama sekali | Ditagih sebanyak yang diserahkan |
+| Total stok di kartu stok dijumlah dengan floating point | Dijumlah eksak |
+| Penerimaan mengunci batch dengan urutan lain dari penulis stok lain | Semua mengunci batch berurutan id |
+| Aturan pakai di etiket dibuat dalam bahasa Inggris di server | Dikirim terstruktur, dirangkai di layar dengan bahasa pengguna |
+| Pesan error saat kalah balapan berisi placeholder kosong | Pesan khusus balapan + layar dimuat ulang |
+| DB tidak memeriksa penyetuju substitusi | Diperiksa DB (dokter aktif) |
+| Etiket, penerimaan, penyesuaian bisa dibuka staf site lain | Dibatasi per site |
+| Layar menampilkan data basi setelah error; peringatan alergi tertinggal setelah substitusi dibatalkan; opname mengulang `STOCK_CHANGED` | Dimuat ulang otomatis; peringatan direset bila baris berubah |
+| Pengulangan request mengabaikan sebagian isian (ED, catatan, alasan) | Dibandingkan seluruhnya |
+| Stok minimum 0 tidak pernah memberi peringatan | 0 = peringatan saat habis |
+
+Catatan (seluruh aplikasi, bukan khusus farmasi): tanggal-saja ditampilkan lewat `T12:00:00Z`, sehingga di zona UTC+13/+14 bisa tampil mundur satu hari.
+
+### Belum termasuk
+Penjualan bebas / OTC (FR-PHM-010), PO dan master supplier (FR-PHM-011), mutasi antar site, retur dari pasien, karantina dan berita acara pemusnahan, rantai dingin, pemetaan KFA (SATUSEHAT), laporan narkotika/psikotropika.
+
+---
+
+## 0b. Irisan MVP janji temu & jadwal dokter (Fase 2) — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** setelah kasir, lanjut **janji temu & jadwal dokter**.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Jadwal per dokter, belum per jenis layanan.
+- Kapasitas per slot: 1 berarti janji temu berjam; lebih dari 1 berarti kuota.
+- Check-in hanya pada hari janji temu, langsung ke antrean yang sudah ada.
+- Batas booking default 90 hari ke depan; "tidak hadir" baru bisa ditandai 15 menit setelah jam mulai. Keduanya bisa diatur.
+- Pengelola: jadwal semua dokter diatur pengelola konfigurasi; dokter mengatur jadwalnya sendiri; pendaftaran mencatat cuti dan booking.
+
+### Yang dibangun (migrasi `0008_appointments.sql`)
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Jadwal** (FR-APT-001) | Sesi mingguan (dengan masa berlaku) dan sesi tambahan sekali, dipotong menjadi slot. Jam sesi mengikuti jam lokal site dan dikonversi di SQL, aman terhadap DST. Satu dokter tidak pernah punya dua sesi aktif yang bertumpuk, baik saat dibuat, diperpanjang, maupun diaktifkan kembali (satu EXCLUDE untuk kedua jenis sesi). Hari dan jam sesi tidak pernah berubah: akhiri sesinya, lalu buat yang baru. Kapasitas tidak bisa diturunkan di bawah jumlah yang sudah dibooking. Cuti dan absen dicatat sebagai blok; janji temu yang terkena ditampilkan |
+| **Booking** (FR-APT-002/003, BR-005, UAT-004, EX-002) | Dicek ulang di dalam transaksi: slot harus ada di jadwal, bukan saat cuti, belum lewat, masih dalam batas booking, dan kursinya masih ada. Rebutan satu kursi diputuskan oleh DB (kursi unik per slot); yang kalah mendapat `SLOT_TAKEN` beserta slot kosong berikutnya. DB juga menolak dokter yang bentrok dengan janji temu dari sesi lain (panjang slot berbeda, site berbeda, zona waktu berbeda) dan pasien dengan dua janji temu yang bertumpuk. Booking memegang kunci jadwal (shared), sehingga cuti atau penonaktifan sesi yang dibuat bersamaan tidak terlewat |
+| **Perubahan** (FR-APT-004, 010) | Reschedule adalah perubahan tercatat dengan alasan, bukan status. Batal wajib alasan. "Tidak hadir" hanya bisa setelah jam mulai ditambah toleransi. Guard DB *deny-by-default* untuk setiap transisi, termasuk versi baris yang hanya maju satu langkah. Riwayat (`appointment_event`) ditulis oleh DB sendiri, tidak bisa dipalsukan atau dihapus, dan mencatat siapa yang melakukan tiap langkah |
+| **Check-in** (FR-APT-006, BR-006) | Hanya pada harinya dan hanya sekali. Nomor antrean dibuat saat check-in, dan tiket antrean harus milik pasien dan site yang sama. "Dalam konsultasi", "selesai", dan "dibatalkan dari antrean" dibaca dari tiket antrean dan encounter |
+| **Privasi** (RBAC-02) | Peran tanpa akses pasien (Manager) melihat jumlah dan slot, tetapi tidak nama, alasan kunjungan, atau alasan batal; papan antrean tidak lagi terbuka untuk peran itu |
+| **Web** | `/appointments` (daftar per hari, slot kosong, booking, konfirmasi, check-in, reschedule, batal, tidak hadir, riwayat), `/settings/schedules` (sesi mingguan dan sekali, cuti, aturan booking), tab *Appointments* dan tombol *Book appointment* di rekam pasien, chip janji temu di antrean. Tanpa overflow di pseudo-locale dan di 1024 px |
+
+### Review independen
+Agen terpisah me-review backend: **11 temuan**, semuanya dibuktikan dengan probe. Semua sudah ditutup dan diuji, kecuali dua yang dicatat sebagai batasan.
+
+| Temuan | Perbaikan |
+|---|---|
+| Slot menerima booking melebihi kapasitas setelah kapasitas diturunkan | Booking menolak bila slot sudah penuh; kapasitas tidak bisa diturunkan di bawah jumlah booking |
+| Memperpanjang atau mengaktifkan kembali sesi membuat sesi bertumpuk | Satu EXCLUDE berdasarkan hari ISO untuk sesi mingguan dan sekali |
+| Riwayat mencatat orang yang salah untuk batal, check-in, dan tidak hadir | Pelaku dipilih per status |
+| Sesi pengganti dengan panjang slot lain (atau dokter di dua site) membuat dokter double-booked | EXCLUDE per dokter lintas sesi pada waktu sebenarnya; slot yang bentrok ditandai `busy` |
+| Booking yang bersamaan dengan pembuatan cuti atau penonaktifan sesi lolos tanpa dilaporkan | Kunci jadwal: shared untuk booking, eksklusif untuk cuti dan perubahan sesi |
+| Tanggal mustahil atau cuti lebih dari 1 tahun menghasilkan HTTP 500 | Validasi tanggal kalender + pemetaan 22007/22008/23514 ke 400 |
+| Manager melihat alasan kunjungan dan papan antrean | Alasan disembunyikan; akses papan antrean dicabut dari peran itu |
+| Pasien yang sudah check-in bisa dibooking bentrok; tiket yang dibatalkan tidak terlihat; pasien meninggal masih bisa di-reschedule | Diperbaiki |
+| SQL bisa memalsukan riwayat, memundurkan versi, meminjam tiket pasien lain, atau mengubah panjang slot | Ditolak oleh DB |
+| Waktu tanpa offset dibaca dalam zona server; slot di luar batas booking tampak tersedia | Waktu wajib memakai offset; slot ditandai `beyondHorizon` / `bookable` |
+| Zona waktu site punya dua sumber | Janji temu dan antrean memakai `site.timezone`, lalu konfigurasi |
+
+Batasan yang dicatat:
+- Lewat SQL langsung, janji temu masih bisa digeser keluar dari grid slot selama panjangnya tetap (API tidak bisa melakukannya).
+- Sesi seorang dokter di dua site berbeda zona dibandingkan dengan jam lokal, sehingga bisa ditolak terlalu ketat; janji temunya sendiri tetap tidak bisa bentrok.
+
+### Belum termasuk
+Jadwal per jenis layanan, daftar tunggu (FR-APT-009), pengingat (FR-APT-008), layar antrean publik (FR-APT-011), booking online oleh pasien.
+
+---
+
+## 0a. Irisan MVP kasir & billing (Fase 2) — 25 Okt
+
+**Keputusan PO (Firman, 25 Okt):** lanjutan MVP = **Kasir & billing**. Cakupannya katalog layanan + tarif, pajak, invoice dari kunjungan, pembayaran, kuitansi, void/refund, dan closing kasir. **Pasien bayar sendiri dulu**; penjamin dan split billing menyusul.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Harga diambil saat invoice dibuat. Item yang belum berharga saat itu memakai harganya saat ditambahkan.
+- Obat yang diresepkan ditagihkan. Bisa dimatikan di *Billing settings*.
+- Refund dibayarkan oleh **kasir yang disebut namanya**, dan masuk closing kasir itu.
+- Menurunkan atau menghapus tagihan dari kunjungan wajib alasan.
+- Mata uang dan desimalnya **terkunci** begitu ada harga atau invoice.
+
+### Yang dibangun (migrasi `0007_billing.sql`)
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Katalog & tarif** (FR-BIL-001/002) | Layanan dengan kategori, pajak, opsi "setiap kunjungan", dan kode tindakan yang menagihnya otomatis. Tarif berlaku per tanggal dan tidak pernah tumpang tindih (EXCLUDE). Tarif **tidak bisa mundur tanggal** dan **tidak pernah diedit**, baik lewat API maupun langsung di DB. Harga obat per unit. Mata uang **dan desimal** disimpan di setiap tarif |
+| **Tagihan & invoice** (FR-BIL-003…005) | Tagihan dibangkitkan dari kunjungan: layanan setiap-kunjungan, tindakan berkode, dan resep bertanda tangan. Harga yang hilang memblokir finalisasi sampai orang berwenang memasang harga pengecualian dengan alasan. Menurunkan/menghapus tagihan dari kunjungan butuh alasan (teraudit). Baris dengan tarif pajak yang sudah tidak berlaku ditandai dan dipajaki ulang lewat "baca ulang tagihan". Invoice final bernomor tanpa celah per tahun dan tidak pernah diedit; void hanya dengan alasan dan bila belum ada uang. **DB menghitung ulang setiap baris** (qty × harga × pajak, bilangan bulat) saat finalisasi |
+| **Pembayaran** (FR-BIL-006…008, 012) | Metode manual dari konfigurasi, dengan referensi bila diwajibkan. Deposit pada draf, pembayaran sebagian. Kelebihan bayar ditolak oleh API dan DB (kunci baris invoice). Klik ganda/jaringan putus dengan kunci yang sama = **pembayaran yang sama, jawaban yang sama** (UAT-012). Setiap pembayaran punya kuitansi bernomor sendiri |
+| **Refund & void** (FR-BIL-009) | Hanya oleh yang berwenang, tidak pernah melebihi pembayaran, dengan kuitansi sendiri. Refund **dibayarkan oleh kasir bernama**, dan pemberi otorisasinya tercatat serta tercetak |
+| **Closing kasir** (FR-BIL-010) | Ekspektasi per metode = pembayaran − refund saya sejak closing terakhir. Kasir menghitung/mengonfirmasi per metode, selisih tercatat, hasilnya immutable. DB hanya mengizinkan closing mengklaim pembayaran kasirnya dalam periodenya, dalam transaksinya sendiri, dan memeriksa angkanya saat commit |
+| **Web** | `/cashier` (worklist kunjungan bertanda tangan, invoice terbuka, semua), `/invoices/:id`, `/cashier/closing`, `/settings/services` (layanan, harga obat, riwayat harga), `/settings/billing` (pajak, metode, prefiks nomor, tagihan resep), cetak invoice / kuitansi / closing. Tanpa overflow di pseudo-locale dan di 1024 px |
+
+### Review independen
+Agen terpisah me-review backend billing: **8 temuan**, 7 dibuktikan dengan probe. Semuanya ditutup dan diuji ulang dengan probe yang sama.
+
+| Temuan | Perbaikan |
+|---|---|
+| Refund oleh admin tidak pernah masuk closing kasir mana pun, sehingga laci yang benar tampak kurang | Refund dibayarkan oleh kasir yang disebut (`paidOutBy`); `authorized_by` dipisah dari `received_by` |
+| Tarif pajak yang ditambahkan/diubah setelah draf membuat invoice final dengan pajak 0% atau tarif lama | Masalah `TAX_RATE_CHANGED` memblokir finalisasi; "baca ulang tagihan" menerapkan tarif berlaku |
+| Ganti mata uang/desimal setelah harga diisi → harga ×100 atau tarif mata uang lain terpakai | Konfigurasi terkunci (`CONFIG_LOCKED_BY_BILLING`); tarif menyimpan desimalnya dan hanya dipakai bila cocok dengan invoice |
+| Klik ganda pembayaran lunas ditolak sebagai lebih bayar; kunci sama dengan nominal berbeda diterima | Replay diperiksa setelah kunci invoice, semua field dibandingkan, bentuk jawaban sama |
+| Kuantitas/harga besar → HTTP 500; resep 200.000 unit membuat kunjungan tidak bisa ditagih | Batas kuantitas dan nilai baris, 400 `AMOUNT_TOO_LARGE`; baris besar dari kunjungan ditandai, kunjungan tetap bisa ditagih |
+| Baris bisa diselipkan ke invoice yang sedang difinalisasi transaksi lain | Guard baris mengunci invoice (`FOR SHARE`) |
+| Pembayaran baru bisa dilekatkan ke closing lama lewat SQL | Hanya dalam transaksi pembuat closing, dalam periodenya; angka closing diperiksa saat commit |
+| Tarif mundur tanggal bisa disisipkan lewat SQL | Trigger INSERT/UPDATE menolak awal/akhir di masa lalu |
+
+### Cara menjalankan
+```bash
+cd "D:\SOURCE CODE\UCMS"
+pnpm db:migrate                    # 0006_clinical_core (bila belum) + 0007_billing
+pnpm --filter @ucms/api test       # harus 899/899
+pnpm --filter @ucms/web test       # harus 70/70
+pnpm typecheck                     # API + web, 0 error
+```
+Urutan untuk Clinic Admin:
+1. *Localization*: pastikan mata uang dan desimalnya (rupiah: **0 desimal**) **sebelum** mengisi harga.
+2. *Billing settings*: tarif pajak bila ada, metode bayar, prefiks nomor.
+3. *Services & prices*: layanan (mis. konsultasi "setiap kunjungan") + harga, lalu harga obat.
+4. Buat pengguna peran **Cashier**.
+
+### Belum termasuk
+Penjamin/asuransi dan split billing (FR-BIL-013/014/017; setiap baris sudah membawa penjaminnya), nota kredit, diskon berjenjang (FR-BIL-016; kini hanya harga pengecualian + alasan), laporan pendapatan (bagian dari laporan inti `FR-ADM-015`), payment gateway. Catatan: refund tanpa nota kredit membuka kembali saldo invoice. Mengoreksi tagihan itu sendiri = refund penuh → void → invoice baru.
+
+---
+
+## 0. Irisan MVP klinis (Fase 2) — 24 Okt larut malam
+
+**Keputusan PO (Firman, 24 Okt):** MVP diprioritaskan, dengan *alur klinis inti* dulu: pasien → antrean walk-in → kunjungan (keluhan, tanda vital, SOAP, diagnosis, alergi) → resep → tanda tangan. Pekerjaan `hq0` (rate limiting global) **dibuang**; workspace dikembalikan ke baseline PC sebelum mulai.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Arah UI **02 Patient Shell** + **gerbang pengakuan alergi** (OD-21 — **resmi 26 Okt**, §0h).
+- ~~Tanpa code set bawaan (OD-05): klinik impor CSV~~ — sejak 26 Okt code set dibundel (§0h); teks bebas selalu bisa.
+- Log akses baca (`hp5`) dibangun bersama data pasien.
+- Janji temu/jadwal dokter dan penjamin **tidak** termasuk (walk-in dulu).
+
+### Yang dibangun
+| Area | Isi, dan di mana ditegakkan |
+|---|---|
+| **Pasien** (FR-PAT-001…007, 011, 012) | MRN per klinik, tidak bisa diubah (trigger DB). Tipe identifier, format, wajib, dan unik diatur dari konfigurasi. Peringatan duplikat muncul **sebelum** rekam kedua dibuat (BR-004). Registrasi data minimal untuk pasien tak dikenal (ditandai sampai lengkap). Satu kotak cari (MRN, identifier, telepon, nama, tanggal lahir). Alergi tiga keadaan: tercatat / tidak ada yang diketahui / belum ditanya. Riwayat medis. Endpoint aturan registrasi (`GET /v1/patients/rules`), sehingga petugas pendaftaran tak butuh izin konfigurasi |
+| **Antrean** (FR-APT-005…007, 012) | Tiket walk-in = check-in, bernomor per site per hari (zona waktu site). Satu tiket aktif per pasien. Waktu datang, nomor, dan pasien tidak bisa diubah (DB). Urgent di depan. Praktisi tujuan harus aktif dan berwenang menandatangani |
+| **Kunjungan** (FR-CLN-001…018) | Perawat membuka draf triase (keluhan utama, alasan kunjungan, subjektif, tanda vital), lalu dokter mengambil alih. Tanda vital disimpan dalam satuan UCUM kanonik dengan konversi (°F, lb, in, mg/dL) dan batas wajar; TD harus berpasangan. Diagnosis berkode atau teks bebas, satu primer, favorit per praktisi. Tindakan. Autosave dengan pemeriksaan versi baris: **setiap** perubahan pada kunjungan menaikkan versinya, jadi tidak ada yang menandatangani isi yang belum ia lihat. Tanda tangan menyebut isian yang kurang. Penegakan lisensi off/warn/block (BR-022) |
+| **Rekam bertanda tangan** (BR-007) | Guard DB *deny-by-default*: hanya transisi alur kerja yang diizinkan, kolom samping terkunci, versi palsu ditolak. Koreksi = versi baru dalam jendela klinik (default 0 jam = hanya adendum). Adendum append-only. Tidak ada grant DELETE pada tabel klinis |
+| **Resep** (FR-RX-001…009) | Dari katalog atau teks bebas. Tanda tangan wajib meninjau alergi; **alasan wajib** bila alergi cocok secara teks atau alergi belum pernah ditanya. Resep bertanda tangan tidak pernah diedit (DB): batalkan lalu resepkan ulang. Urutan kunci kunjungan → resep. Cetak resep dan ringkasan kunjungan dari **versi bertanda tangan** |
+| **Audit** (G-6, `hp5`) | Setiap baca rekam klinis dicatat kategori `read` dalam transaksi yang sama (kini juga invoice dan kuitansi). Nilai klinis di jejak audit **disamarkan** untuk pembaca tanpa `clinical.read`, juga di ekspor CSV |
+| **Web** | `/patients`, `/patients/:id`, `/queue`, `/encounters`, `/encounters/:id`, `/print/prescription/:id`, `/print/summary/:id`, `/settings/medications`, `/settings/code-sets`, `/settings/practitioners`. Rail navigasi menyusut otomatis saat pasien dibuka. Tanpa overflow di pseudo-locale dan di 1024 px |
+
+Review independen klinis: **13 temuan**, 10 dikonfirmasi dengan probe, semuanya ditutup dan diuji. Satu dicatat sebagai batasan: **kecocokan alergi hanya teks** (Penicillin tidak menangkap Amoxicillin). FR-RX-007 butuh sumber kelas obat berlisensi; sementara ini dialog tinjauan selalu menampilkan **semua** alergi aktif.
+
+---
+
+## 1. Keputusan yang diambil
+
+| OD / Keputusan | Isi | Konsekuensi di kode |
+|---|---|---|
+| **OD-19** | **NestJS memegang seluruh API; Nuxt hanya UI (`ssr: false`)** | Satu tempat penegakan `SET LOCAL` (`apps/api/src/db/tenant-db.ts`) |
+| OD-13 | ADR-001 dipakai: NestJS/Fastify, PostgreSQL, Drizzle SQL-first | Migrasi SQL polos; Drizzle hanya query builder |
+| OD-20 | Mulai langsung di Nuxt 4.6.2 + Vuetify 4.3.0 | Sneat dilapis belakangan (`apps/web/README.md`) |
+| OD-15 | Belum diputuskan — shell PWA ada | WS-9 menunggu |
+| **argon2id** | m=64 MiB, t=3, p=1; parameter ikut string PHC → rehash saat login | `auth/password.service.ts` |
+| **Anti-eskalasi** | Hanya untuk izin *administratif* (`PRIVILEGED_PERMISSIONS`) | `authz/permissions.ts` |
+| **Login ber-scope tenant** | *Slug klinik* + email + sandi; identitas tidak pernah dicari lintas tenant | `organization_directory` (satu-satunya tabel ber-`organization_id` tanpa RLS) |
+| **Tabel token di bawah RLS** | Policy ganda: `organization_id = tenant` **atau** `token_hash = hash lokal` | `app.enable_tenant_or_lookup_rls()` |
+| **Audit penolakan detached** | Penolakan + penghitung lockout tetap commit | `AuditService.recordDetached()` |
+| **Konfigurasi = interval berlaku** (BR-015) | Baris `[effective_from, effective_to)`; **EXCLUDE constraint** di DB; baca `asOf` | `config_setting`, `ConfigService` |
+| **Default konservatif + penandaan pelonggaran** (FR-LOC-005) | `loosensWhen` per parameter → UI minta konfirmasi | `config-catalog.ts`, `RegulatoryForm.vue` |
+| **Pseudo-locale statis** | `pseudo.json` dibangkitkan dari `en.json`; CI `--check` | `apps/web/scripts/gen-pseudo.mjs` |
+| **Platform scope** (WS-5) | Data tanpa tenant memakai RLS dengan kunci `app.platform_scope`, diset **hanya** oleh `TenantDb.withPlatform()`; transaksi tenant melihat **0 baris** | migrasi 0004 + 0005 |
+| **Verifikasi = token + sandi** (WS-5) | Tautan surel saja tidak cukup; submit ulang **melanjutkan**, tidak menimpa | `signup/signup.service.ts` |
+| **Curiga = ditahan, bukan diblokir** (WS-5) | Sinyal surel serupa / burst jaringan /24 / perangkat sama → `held` untuk tinjauan manusia | `signup-signals.ts`, `/platform/signups` |
+| **Gerbang legal hanya untuk kerja administratif** (WS-5) | Versi ToS/DPA baru belum diterima → rute administratif ditolak; klinis & break-glass tetap jalan | `tenant-scope.guard.ts` |
+| **Teks legal draft ditolak di production** | `LEGAL_ALLOW_DRAFT` default *off* di production → signup 503 sampai teks final | `config/env.ts`, migrasi 0004 |
+| **Keputusan platform = orang bernama** | Staf platform (admin/reviewer) dengan TOTP wajib, lockout, sesi terpisah; `PLATFORM_API_KEY` hanya otomasi + admin pertama | migrasi 0005, `src/platform/*` |
+| **Pencarian audit selalu berbatas waktu** (WS-4) | Default 30 hari, maks 366; partisi dipangkas; keyset; ekspor maks 10.000 dan teraudit | `audit/audit-search.ts` |
+| **Image produksi + tanda tangan keyless** (WS-6) | Node 26, non-root, kode read-only; cosign keyless di `main`; `scripts/verify-image.sh` wajib setiap deploy | `apps/*/Dockerfile`, `ci.yml` |
+| **Risiko dependensi = eksplisit dan kedaluwarsa** (WS-8) | Gerbang audit dengan allowlist beralasan, kedaluwarsa 31 Jan 2027 | `scripts/audit-gate.mjs` |
+| **Batas struktural sebelum validasi** (WS-8) | List > 5.000 / total > 20.000 / nesting > 32 → 413 sebelum zod | `common/input-bounds.ts` |
+| **Rekam klinis dikunci di DB** (Fase 2) | Trigger *deny-by-default*, DELETE dicabut, FK komposit `(organization_id, id)` | migrasi 0006 |
+| **Gerbang alergi + peringatan keras resep** (Fase 2) | Konsultasi terkunci sampai alergi diakui; resep berisiko butuh alasan | `AllergyGate.vue`, `prescriptions.ts` |
+| **Uang = bilangan bulat unit terkecil** (Fase 2 billing) | Mata uang + desimal disimpan di tarif dan invoice; pajak dalam basis poin, dibulatkan setengah-menjauhi-nol sekali per baris; aritmetika yang sama di TypeScript (BigInt) dan di DB (`app.line_amounts`) | migrasi 0007, `billing/money.ts` |
+| **Buku kas dijaga DB** (Fase 2 billing) | Invoice final/void, pembayaran append-only, tarif tanpa mundur tanggal, closing immutable dengan angka yang dicek saat commit; DELETE dicabut | migrasi 0007 |
+| **Berkas masuk = byte, dibaca berbatas** (pelengkap P0) | Impor dikirim sebagai body `application/octet-stream` (batas 10 MB hanya untuk tipe ini; rute lain tetap 1 MB JSON); pembaca CSV/XLSX tanpa dependensi, satu arah, berhenti di batas baris | `create-app.ts`, `imports/tabular.ts` |
+| **Ekspor penuh = snapshot yang dialirkan** (pelengkap P0) | REPEATABLE READ read-only + kursor per tabel + ZIP streaming; tabel dipilih dari katalog (RLS paksa + kolom tenant), kredensial dikecualikan | `TenantDb.withTenantSnapshot()`, `export/data-export.ts`, `common/zip-stream.ts` |
+| **OD-14 (sementara)** | VPS development di cloud lokal; PostgreSQL di server yang sama; satu alamat HTTPS untuk web + API | `deploy/vps/` |
+| **OD-05** | **Code set dibundel**: ICD-10 WHO 2019 + ICD-10-CM April 2026 sebagai katalog sistem bersama baca-saja; klinik memilih; impor sendiri tetap ada | migrasi 0014, `db/codesets/`, `src/db/codesets.ts` |
+| **OD-21** | **Arah 02 Patient Shell + gerbang pengakuan alergi** | `PatientHeader.vue`, `AllergyGate.vue` |
+| **Ekspor data penuh off** (PO, 26 Okt) | Sakelar `DATA_EXPORT` bawaan `off`; 404 sebelum cek sesi/izin; UI menyembunyikan menu. Wajib kembali `on` sebelum rilis publik (BR-026) | `config/env.ts`, `create-app.ts`, `export/data-export.ts` |
+| **VPS: IP → domain lewat Traefik** (PO, 26 Okt) | Tiga setup di `.env`; satu port 8080; `UCMS_ALLOW_FROM` / `UCMS_TRUSTED_PROXIES`; konfigurasi Traefik siap pakai | `deploy/vps/` |
+| **Daftar tanpa konfirmasi e-mail** (PO, 26 Okt) | Sakelar `SIGNUP_EMAIL_VERIFICATION` (bawaan `on`, kit VPS `off`); sandi yang membuktikan; satu klinik per alamat per 24 jam; wajib `on` + SMTP sebelum klinik sungguhan | `signup/signup.service.ts`, `deploy/vps/.env.example` |
+| **Lisensi dibebaskan** (PO, 26 Okt) | UCMS tanpa kunci lisensi; lisensi praktisi opsional (penegakan `off`); lisensi WHO untuk ICD-10 sebelum rilis komersial | `config-catalog.ts`, `db/codesets/manifest.json` |
+
+Masih terbuka, jatuh tempo 20 Nov: **OD-14** final (penyedia cloud + region; **sementara**: VPS development cloud lokal dengan PostgreSQL di server yang sama, keputusan PO 25 Okt), **OD-15**, **OD-16**, OD-17, OD-18. **OD-05** dan **OD-21** diputuskan 26 Okt.
+
+## 2. Apa yang sudah dibangun
+
+### WS-1 — Fondasi multi-tenant ✅
+Dua role DB non-superuser tanpa BYPASSRLS · `app.current_tenant_id()` NULL → nol baris · RLS ENABLE + **FORCE** · `TenantDb.withTenant()` satu-satunya jalur data · setiap route wajib terdaftar di harness · guard statis `check-tenant-rules.mjs`.
+
+### WS-2 — Identity & Access ✅
+argon2id + rehash, lockout, reset sandi sekali-pakai, sesi cookie dengan batas per peran, TOTP MFA + kode pemulihan, RBAC `@RequirePermission`, anti-eskalasi, break-glass, rate limit auth, audit append-only partisi bulanan.
+
+### WS-3 — Organisasi, konfigurasi & lokalisasi ✅
+Profil klinik & site, konfigurasi berversi dengan EXCLUDE constraint, bundel lokalisasi, parameter regulasi konservatif, tipe identifier, katalog pesan server, pseudo-locale di CI, RTL. **Baru:** mata uang dan desimalnya terkunci begitu ada harga/invoice.
+
+### WS-4 — Viewer audit (`hpf`) ✅ + log akses baca (`hp5`) 🟡
+Viewer lengkap (filter gabungan, keyset, rentang berbatas, diff, ekspor teraudit, read-only). Log akses baca: semua jalur baca klinis tercatat dan nilai klinis disamarkan. **Sisa `hp5`:** simpan endpoint, pindahkan pencatatan ke satu lapisan (atau penjaga otomatis), ringkas baca berulang, uji "tepat satu entri, ditemukan di viewer".
+
+### WS-5 — Pendaftaran & provisioning
+| Tiket | Status | Isi |
+|---|---|---|
+| `hph` pendaftaran + verifikasi surel | ✅ | form publik; token 24 jam + sandi; kirim ulang; lanjut tanpa duplikat; purge 72 jam |
+| `hpm` anti-penyalahgunaan | ✅ | rate limit; deteksi → held; domain sekali pakai; review oleh staf platform bernama |
+| `hpj` ToS + DPA | 🟡 | kode selesai. **Sisa: teks final Legal (`hpx`)** |
+| `hpk` provisioning | ✅ | satu transaksi, injeksi gagal di 8 langkah; starter content v1, konten klinis v2 di P2 |
+| `hpn` FE sign-up + wizard 1–4 | 🟡 | layar lengkap. **Sisa: uji G-3 oleh orang di luar tim** |
+| `hpv` QA | 🟡 | E2E, gagal-lalu-ulang, rate limit. **Sisa: CI terhadap staging (OD-14) + sesi G-3** |
+
+### WS-6 — Dev/staging + CI dengan kontainer bertanda tangan (`hnv`) 🟡
+Image API/web, `docker compose --profile app`, CI (typecheck API + web, uji, build, gerbang audit, job images dengan SBOM + provenance + cosign keyless + verifikasi), gerbang deploy didemokan. **Sisa:** staging (OD-14) dan run pertama di GitHub.
+
+### Endpoint (237 route, semua terdaftar di harness)
+Fase 1: 81 · klinis: 63 (termasuk daftar code set bawaan) · billing: 27 · dasbor & laporan: 4 (dasbor, katalog laporan, laporan, ekspor) · penjamin: 19 (penjamin daftar/lihat/buat/ubah, daftar harga, kontrak tambah/akhiri, kepesertaan pasien daftar/tambah/ubah, penjamin invoice, alokasi ulang, pindah baris, klaim daftar/lihat/paket/ajukan/write-off, piutang) · janji temu: 15 (jadwal, sesi, cuti, slot, daftar, booking, lihat, reschedule, ubah alasan, konfirmasi, batal, tidak hadir, check-in) · farmasi: 15 (pengaturan, stok, peringatan, batch, kartu stok, penerimaan buat/daftar/lihat, penyesuaian buat/daftar/lihat, worklist, review resep, penyerahan, etiket) · pelengkap P0: 13 (formulir consent daftar/lihat/buat, consent pasien daftar/catat/cetak, template dokumen, impor ringkasan/template/cek/impor, ekspor data penuh ringkasan/unduh). Billing mencakup layanan, harga obat + pajak obat, tarif + riwayat, worklist kasir, invoice (buat, lihat, cetak, baca ulang, baris tambah/ubah/hapus, harga pengecualian, finalisasi, void), opsi kasir, pembayaran, refund, kuitansi, closing (pratinjau, tutup, daftar, detail).
+
+## 3. Cara menjalankan di PC Anda
+
+```bash
+cd "D:\SOURCE CODE\UCMS"
+pnpm install                       # tidak ada dependensi baru
+pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
+pnpm --filter @ucms/api test       # harus 1406/1406
+pnpm --filter @ucms/web test       # harus 104/104
+pnpm typecheck                     # API + web, 0 error
+pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
+```
+Atau tanpa Node/PostgreSQL lokal, cukup Docker Desktop: `docker compose --profile app up -d --build`.
+
+**Admin platform pertama** (sekali, dengan kunci):
+```bash
+curl -s -X POST localhost:3001/v1/platform/staff -H "x-platform-key: <PLATFORM_API_KEY>" -H "content-type: application/json" -d "{\"email\":\"<email-anda>\",\"displayName\":\"<nama-anda>\",\"role\":\"admin\"}"
+```
+
+Folder `_to_delete\` dan `_incoming\` di PC boleh dihapus (paket zip dan checksum sudah terpasang).
+
+## 4. Status tiket ClickUp P1 (diperbarui 25 Okt 09:30 WIB)
+
+| Tiket | Status | Catatan |
+|---|---|---|
+| [`hpf` viewer audit](https://app.clickup.com/t/86ez01hpf) | **complete** | semua AC terpenuhi |
+| [`hpk` provisioning](https://app.clickup.com/t/86ez01hpk) | **complete** | keputusan PO 24 Okt: starter content v1, konten klinis di P2 |
+| [`hp5` log akses baca](https://app.clickup.com/t/86ez01hp5) | in progress | **dikoreksi** dari "complete": endpoint, satu lapisan, ringkasan volume, uji viewer belum |
+| [`hnw` kerangka FE](https://app.clickup.com/t/86ez01hnw) | in progress | diperiksa per AC: sisa guard rute per izin di klien + pengalih mode gelap |
+| [`hnv` CI + kontainer](https://app.clickup.com/t/86ez01hnv) | in progress | komentar keliru dikoreksi; sisa staging (OD-14) + run GitHub |
+| [`hpj` ToS + DPA](https://app.clickup.com/t/86ez01hpj) | in progress | blocker: teks Legal (`hpx`) |
+| [`hpn` FE sign-up](https://app.clickup.com/t/86ez01hpn) | in progress | blocker: sesi G-3 manusia |
+| [`hpv` QA](https://app.clickup.com/t/86ez01hpv) | in progress | blocker: staging (OD-14) + sesi G-3 |
+| `hpm` | complete | + komentar: akun staf platform menggantikan kunci |
+
+Irisan MVP klinis, kasir, janji temu, farmasi, penjamin, dasbor & laporan, dan pelengkap P0 belum punya list di ClickUp (tidak ada list P2); perlu dibuat bila ingin dilacak di sana.
+
+## 5. Pemetaan 27 fungsi Fase 1
+
+| | Jumlah | Fungsi |
+|---|---|---|
+| ✅ selesai | **16** | `CLD-001` `CLD-002` `CLD-003` · `CLD-004` (sesi G-3 belum) · `CLD-005` · `CLD-007` · `ADM-001` · `ADM-003` · `ADM-006` · `ADM-014` · `ADM-017` · `LOC-002` · `LOC-003` · `LOC-005` · `PLT-003` (1–4) · `PLT-004` |
+| 🟡 sebagian | **5** | `ADM-005` audit (akses baca: sisa `hp5`) · `CLD-006` ToS/DPA · `CLD-009` migrasi · `CLD-011` PWA · `ADM-012` retensi |
+| ❌ belum | **6** | `CLD-008` · `CLD-010` · `LOC-001` · `PLT-012` · `PLT-013` · `PLT-018` |
+
+Fungsi Fase 2 yang tercakup irisan MVP:
+- **Klinis:** `PAT-001…007, 011, 012` · `APT-005…007, 012` · `CLN-001…016, 018` · `RX-001…006, 008, 009` · `ADM-010` (minimal).
+- **Billing:** `BIL-001…010, 012` untuk pasien bayar sendiri. Belum: `BIL-011` (pengajuan klaim elektronik, add-on), `BIL-016`, `BIL-018`.
+- **Penjamin:** `BIL-002` (daftar harga per penjamin), `BIL-013`, `BIL-014`, `BIL-015`, `BIL-017` (aging P1), `PAT-013`.
+- **Janji temu:** `APT-001…004, 006, 010` dan `APT-013` sebagian (batas booking, toleransi tidak hadir); `APT-005, 007, 012` sudah ada di irisan klinis. Belum: `APT-008, 009, 011`.
+- **Farmasi:** `PHM-001…009`. Belum: `PHM-010` (OTC), `PHM-011` (PO & supplier, P2). `BIL-003` kini juga menagih item yang diserahkan.
+- **Dasbor & laporan:** `ADM-008`, `ADM-015`, `ADM-009` (CSV, XLSX, cetak/PDF). Belum: `ADM-002` konsolidasi multi-cabang (add-on), indikator yang bisa dikonfigurasi.
+- **Pelengkap P0:** `PAT-008` consent, `ADM-011` template dokumen, `ADM-016` impor master data (semua jenis; sebelumnya hanya code set), `PLT-015` ekspor data penuh (BR-026).
+- **Code set bawaan:** `CLN-011` (katalog sistem bersama, OD-05), `LOC-006` code set. Ditunda: peringatan lisensi praktisi sebelum kedaluwarsa (bagian `ADM-010`).
+
+## 6. Langkah berikutnya
+
+1. Di PC: **`pnpm install` + `.env` + `pnpm db:migrate`** (0001–0014, memuat code set) dan uji oleh orang klinik: cari diagnosis dari ICD-10 tanpa impor apa pun; impor daftar pasien, layanan, obat, dan penjamin dari spreadsheet lama mereka; tulis formulir consent sendiri; atur kop & kuitansi 80 mm lalu cetak satu hari kunjungan; unduh ekspor penuh dan buka di Excel. Sebelumnya: penerimaan barang, penyerahan obat, kasir mode `dispensed`, penjamin + invoice split + klaim, beranda & laporan.
+2. ~~Kebijakan ekspor penuh~~ — dijawab 26 Okt: fitur **dimatikan dahulu** (§0i).
+3. Putuskan urutan MVP berikutnya: **plafon/co-pay & surat jaminan** penjamin, **OTC** farmasi (ditunda), atau sisa P1 kecil `hp5` (endpoint, satu lapisan, ringkasan) dan `hnw` (guard rute, mode gelap).
+4. **Deploy ke VPS development** dengan `deploy/vps/` — sekarang lewat IP (setup 1, port 8080), nanti domain lewat Traefik (setup 2; §0i). Langkah demi langkah: `Runbook-Deploy-VPS.md` (paket `ucms-deploy-20261026c.tar.gz`). Pendaftaran klinik tanpa konfirmasi e-mail (§0j): **kembalikan `on` + SMTP sebelum klinik sungguhan**. Setelah jalan: atur salinan `backups/` + `.env` ke mesin lain, lakukan latihan restore pertama dan catat RTO/RPO.
+5. **OD-14 final** (deploy tanpa downtime, PITR, metering). **Lisensi WHO untuk ICD-10** sebelum rilis komersial (licensing@who.int). **Ekspor data penuh** dinyalakan lagi sebelum rilis publik.
+6. **Push repo ke GitHub** agar CI `main` berjalan sekali.
+7. **Legal** (`hpx`), **sesi G-3**, **WS-7/8**.

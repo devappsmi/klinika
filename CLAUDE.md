@@ -1,0 +1,174 @@
+# CLAUDE.md — UCMS (Universal Clinic Management System)
+
+Read this first. It hands the project over from the earlier Claude sessions (claude.ai, 24–26 Oct 2026),
+which built everything in this repository. History and decisions in detail: `docs/`.
+
+## 1. Working with Firman
+
+- **Firman** (PT Syntech Mitra Integrasi / Syntechmi) is the product owner. **Talk to him in Bahasa Indonesia**:
+  questions, progress, final reports. Code, comments, commit messages, README, API messages and UI texts
+  stay **English** (UI texts go through i18n, see §5).
+- He makes scope decisions ("Keputusan PO"). When you must decide something yourself, pick the conservative
+  option, keep going, and list it in the report under **"Keputusan yang saya ambil dan bisa diubah"**.
+- Ask before anything expensive to undo or ambiguous. For clear requests, just start.
+- Reports are short: what changed and why, decisions taken, how to run/deploy it, what is still open.
+  No step-by-step recap of the work.
+- **Current state (26 Oct 2026):** feature development is **paused** by the PO ("stop dulu development nya")
+  while he deploys to the development VPS. Help with the deployment; do not start new MVP features
+  unless he asks.
+
+## 2. What this is
+
+Cloud multi-tenant, country-agnostic, free outpatient-clinic system operated by Syntechmi. One PostgreSQL
+database, tenant isolation by **Row Level Security** (the worst possible failure is one clinic reading
+another clinic's records). Self sign-up provisions a tenant; Clinic Admin → setup wizard → patients,
+queue, encounters, prescriptions, pharmacy, billing/payers, reports.
+
+| Doc (in `docs/`) | Holds |
+|---|---|
+| `BRD-UCMS-v1.3.md` | **why** — business rules (BR-xxx), NFRs, gates G-1…G-9, open decisions (OD-xx) |
+| `Function-List-dan-Rencana-Development-UCMS.md` | **what** — the 144 functions (FR-xxx), priority, phase |
+| `Fase-1-Kickoff-Kode-WS1.md` | **status log** — every slice built, decisions, review findings, newest first (§0j …) |
+| `Arah-Design-UI-UCMS.md` | UI direction (OD-21: 02 Patient Shell + allergy gate) |
+| `Runbook-Deploy-VPS.md` | step-by-step deployment to the development VPS (Indonesian) |
+
+Other planning docs (ADR-001 stack, ADR-002 frontend, Phase-1 plan, roadmap, ClickUp P1 backlog) live in
+Firman's claude.ai Project "CLINIC"; ask him if you need them. ClickUp holds the P1 tickets (`hp5`, `hnw`, …).
+
+## 3. Repository
+
+```
+apps/api        NestJS 11 on Fastify · Drizzle (query builder only; SQL-first migrations) · vitest
+  src/db/       tenant-db.ts (THE data-access layer), migrate.ts, bootstrap.ts, codesets.ts, schema.ts
+  db/migrations 0001…0014 plain SQL, forward-only (read db/migrations/README.md)
+  db/codesets/  bundled ICD-10 WHO 2019 + ICD-10-CM 2026 (gzip TSV + manifest.json)
+  test/         integration tests per area; test/support (harness), test/tenant-isolation (G-1/G-2)
+apps/web        Nuxt 4 + Vuetify 4 SPA (ssr:false) · i18n en + generated pseudo-locale · vitest
+deploy/vps      Docker Compose kit for the development VPS (Caddy, API, web, PostgreSQL 18, backups)
+scripts/        check-tenant-rules.mjs (BR-030/031 guard), audit-gate.mjs, verify-image.sh
+.github/        CI (never run yet: the repo has not been pushed to GitHub)
+```
+
+- Root: `D:\SOURCE CODE\UCMS` (path has a space — quote it). **Not a git repository yet**: suggest to
+  Firman `git init` + a baseline commit before you change anything (ask first). `_incoming\` holds
+  packages/checksums from earlier sessions and can be deleted when he agrees.
+- `.env` (from `.env.example`) is never committed or packaged.
+
+## 4. Commands
+
+Requirements: Node ≥ 22 (production image: 26), pnpm 10.28, PostgreSQL ≥ 16 locally (18 on the VPS).
+
+```bash
+pnpm install
+pnpm db:bootstrap                   # once: roles ucms_migrator / ucms_app + databases ucms, ucms_test
+pnpm db:migrate                     # migrations, then loads the bundled code sets (~7 s the first time)
+pnpm dev:api                        # http://localhost:3001  (tsx watch; .env changes need a restart)
+pnpm dev:web                        # http://localhost:3000
+pnpm check:tenant-rules
+pnpm --filter @ucms/api typecheck
+pnpm --filter @ucms/api test        # full suite, ~1406 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api exec vitest run test/signup     # one area
+pnpm --filter @ucms/web typecheck
+pnpm --filter @ucms/web test
+node apps/web/scripts/gen-pseudo.mjs            # after every en.json change (CI runs it with --check)
+```
+
+- Never run two API test processes at once: both reset the shared `ucms_test` database.
+- Time-sensitive areas (clinical, reports, billing, export, imports, appointments) must also pass with the
+  process in UTC and the PostgreSQL session in another zone, e.g.
+  `TZ=UTC PGOPTIONS="-c TimeZone=America/Los_Angeles" pnpm --filter @ucms/api exec vitest run test/reports`
+  (Git Bash syntax).
+- First platform admin (dev): `POST /v1/platform/staff` with header `x-platform-key: $PLATFORM_API_KEY`
+  (see README "Quick start"); then `/platform/login`.
+
+## 5. Rules that must never break
+
+1. **Tenant isolation (G-1, G-2).** Every query on clinic data goes through `TenantDb`
+   (`withTenant`, `withTenantId`, `withTenantSnapshot`, `withPlatform`, `withReferenceData`) — it opens
+   the transaction and sets `app.tenant_id` with `SET LOCAL`. Never a raw pool, never a session-level
+   `SET`. `pnpm check:tenant-rules` enforces it. Without tenant context a query must return **zero rows**.
+2. **New clinic-data table:** `organization_id` (+ `site_id` when site data), index, and
+   `SELECT app.enable_tenant_rls('<table>')` (ENABLE + FORCE + policy); composite FKs
+   `(organization_id, id)` to other tenant tables; grants to `ucms_app` only as needed — **no DELETE** on
+   clinical/financial tables. `test/tenant-isolation/rls.spec.ts` fails if RLS is missing.
+3. **Migrations:** a new numbered file `apps/api/db/migrations/00NN_<name>.sql`; never edit an applied one
+   (checksum check fails the run); forward-only, expand/contract (BR-033).
+4. **Every route** is registered in `apps/api/test/tenant-isolation/registry.ts` with scope, permission and a
+   request builder; tenant handlers carry `@RequirePermission(...)` or `@AuthenticatedOnly()`; platform
+   handlers `@PlatformScope()` (+ `@PlatformAccess`); public ones `@Public()`. `routes-registered.spec.ts`
+   fails the build otherwise. Permissions: `apps/api/src/authz/permissions.ts`.
+5. **The database enforces the business rules too.** Signed clinical records, invoices, payments, stock
+   ledger, appointments, consents are guarded by triggers/constraints (deny-by-default, append-only,
+   corrections = new versions/rows). Follow the pattern of the existing migrations; the API checks are not
+   enough on their own.
+6. **Audit:** changes are recorded through `AuditService` in the same transaction; reads of clinical data
+   are recorded (category `read`). Platform actions → `PlatformAuditService`.
+7. **Money** is integer minor units: `apps/api/src/billing/money.ts` (BigInt) and `app.line_amounts` in
+   SQL. **Time:** clinic/site time zone, computed in SQL; never the server's zone.
+8. **No hard-coded UI strings:** keys in `apps/web/i18n/locales/en.json`, then regenerate `pseudo.json`.
+   API errors are `{ code, message }`; the web maps `code` to an i18n text.
+9. **Feature switches** are env flags in `apps/api/src/config/env.ts` (`z.enum(['on','off'])`), documented
+   in `.env.example`, `deploy/vps/.env.example` and `deploy/vps/compose.yml`.
+10. Vuetify `VBtn :loading` does **not** disable the button: guard submit handlers (`if (busy.value) return`).
+
+## 6. Definition of done (the standing workflow for every change)
+
+1. Implement with tests (API integration tests in `apps/api/test/<area>/`; each test uses its own e-mail
+   domain and IP range so rate limits and abuse signals don't bleed between tests).
+2. **Independent review**: start a fresh subagent, give it the changed files and what to look for
+   (correctness, races, tenant isolation, security, regressions) — not your conclusions. Fix every finding,
+   or record it as a limitation and tell Firman.
+3. Gates: tenant rules, API + web typecheck, **full** API suite, web tests, pseudo `--check`, time-zone run
+   for time-sensitive areas, and a browser check of changed screens (no console errors, pseudo-locale and
+   1024 px without overflow). Playwright is not a repo dependency — install it ad hoc or use a browser tool.
+4. Update `README.md` (slice section / "Decisions recorded in code" table), `deploy/vps/README.md` when
+   deployment is affected, and `docs/Fase-1-Kickoff-Kode-WS1.md` (new `§0x` section on top, in Indonesian,
+   same structure: Keputusan PO · keputusan saya · Yang dibangun · Review independen · Belum termasuk;
+   update the header's test counts).
+5. Report to Firman in Indonesian.
+
+## 7. Development VPS (OD-14, interim)
+
+- Kit: `deploy/vps/` (README in English) · runbook: `docs/Runbook-Deploy-VPS.md` (Indonesian, current
+  package `ucms-deploy-20261026c.tar.gz`).
+- Setup (1) now: plain HTTP by IP on port 8080, `UCMS_NODE_ENV=development`, testing only, **no real
+  patient data**. Later setup (2): own domain through Traefik on another server
+  (`deploy/vps/traefik/ucms.yml`). Images are **built on the VPS** by `deploy.sh`; `rollback.sh` restores
+  the previous image (migrations are forward-only).
+- To ship a new version, pack the repo without `node_modules`, `.env`, `dist`, `.nuxt`, `.output`,
+  `.git`, `_incoming`, `_to_delete`, `deploy/vps/backups`, e.g. from the repo root:
+  `tar --exclude=node_modules --exclude=.env --exclude=dist --exclude=.nuxt --exclude=.output --exclude=.git --exclude=_incoming --exclude=_to_delete --exclude=backups -czf ..\ucms-deploy-<date>.tar.gz .`
+  then on the VPS: `backup-now.sh`, extract to `/opt/ucms`, `deploy.sh`. **The VPS `.env` is not touched by
+  a package**: a new setting must be added by hand (document it in runbook step 8).
+- Development-only settings on the VPS — all three must change before real clinics:
+  `DATA_EXPORT=off` (full export hidden, PO 26 Oct; must be back `on` before public release, BR-026),
+  `LEGAL_ALLOW_DRAFT=on` (draft ToS/DPA), `SIGNUP_EMAIL_VERIFICATION=off` (sign-up without the
+  confirmation e-mail; `on` + SMTP before real clinics).
+
+## 8. Status (26 Oct 2026)
+
+Built and tested (API 1406/1406, web 104/104, typecheck 0, tenant rules clean): Phase 1 WS-1…WS-5
+(isolation, identity & access with TOTP, configuration & localization, audit viewer, sign-up &
+provisioning & abuse controls, platform staff), WS-6 images/CI, and the Phase 2/3 MVP slices — clinical
+flow, cashier & billing, appointments, pharmacy & stock, payers & split billing, dashboard & reports,
+consent / document templates / import / full export, bundled code sets — plus the VPS kit.
+Details per slice: `docs/Fase-1-Kickoff-Kode-WS1.md` and `README.md`.
+
+**P0 functions still open** (87 of 100 done):
+- Partial: `ADM-005` audit (read-access log: store endpoint, one logging layer, summarise repeated reads —
+  ticket `hp5`) · `ADM-010` practitioner registry (licence-expiry warnings deferred) · `ADM-012` data
+  retention · `LOC-001` language framework (English only; server catalog `en` only) · `CLD-006` ToS/DPA
+  (code done; final texts from Legal, `hpx`) · `CLD-009` migrations (no CI run of the previous image
+  against the new schema) · `PLT-013` status page · `PLT-015` full export (built, switched off).
+- Not built: `CLD-008` zero-downtime deploy + automatic rollback (G-4, needs OD-14) · `CLD-010` metering
+  per tenant (G-9) · `PLT-012` observability/metering · `PLT-014` internal support tool · `PLT-020` in-app help.
+- Deferred by the PO: OTC sale (`PHM-010`); payer ceilings/co-pay and guarantee letters not built.
+- P1 tickets in ClickUp: `hp5`, `hnw` (client route guards, dark-mode switch), `hnv` (staging + first
+  GitHub CI run), `hpj` (blocked by Legal `hpx`), `hpn`/`hpv` (G-3 session with an outsider, staging).
+
+**Open decisions** (BRD §15.2): OD-14 final cloud/region, OD-15 offline strategy, OD-16 cost ceiling per
+tenant, OD-17, OD-18 (due 20 Nov 2026); OD-01 licence model (interim: no licence keys at all).
+
+**Before any public release:** G-1…G-9 green, `DATA_EXPORT=on`, final ToS/DPA (`LEGAL_ALLOW_DRAFT=off`),
+`SIGNUP_EMAIL_VERIFICATION=on` with SMTP, WHO licence for ICD-10 (licensing@who.int), penetration test,
+RPO/RTO measured from restore drills.

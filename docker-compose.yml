@@ -1,0 +1,88 @@
+# UCMS local stack.
+#
+#   docker compose up -d postgres          PostgreSQL 18 only — then `pnpm dev` as usual.
+#   docker compose --profile app up -d     Whole stack from the production images
+#                                          (bootstrap → migrate → api → web), the same
+#                                          images CI builds and signs (ticket hnv).
+#
+# The `app` profile replaces `pnpm dev`; it uses the same ports, so stop one before the
+# other, or move them with UCMS_PG_PORT / UCMS_API_PORT / UCMS_WEB_PORT.
+# Credentials below are DEVELOPMENT ONLY. Staging/production take theirs from the
+# deployment's secret store, never from this file.
+x-db-urls: &db-urls
+  # The images default to NODE_ENV=production (strict env checks); this stack is a dev stack.
+  NODE_ENV: development
+  DATABASE_URL: postgres://ucms_app:ucms_app_dev@postgres:5432/ucms
+  MIGRATOR_DATABASE_URL: postgres://ucms_migrator:ucms_migrator_dev@postgres:5432/ucms
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: ucms-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "${UCMS_PG_PORT:-5432}:5432"
+    volumes:
+      - ucms_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # One-shot: roles (NOSUPERUSER, NOBYPASSRLS) + database. Idempotent.
+  db-bootstrap:
+    profiles: [app]
+    image: ${UCMS_API_IMAGE:-ucms-api:dev}
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["node", "dist/db/bootstrap.js"]
+    environment:
+      <<: *db-urls
+      BOOTSTRAP_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  # One-shot: forward-only, checksum-locked migrations (same image as the API).
+  db-migrate:
+    profiles: [app]
+    image: ${UCMS_API_IMAGE:-ucms-api:dev}
+    command: ["node", "dist/db/migrate.js"]
+    environment: *db-urls
+    depends_on:
+      db-bootstrap: { condition: service_completed_successfully }
+    restart: "no"
+
+  api:
+    profiles: [app]
+    image: ${UCMS_API_IMAGE:-ucms-api:dev}
+    environment:
+      <<: *db-urls
+      API_PORT: "3001"
+      WEB_ORIGIN: http://localhost:${UCMS_WEB_PORT:-3000}
+      PLATFORM_API_KEY: dev-platform-key-change-me-0123456789
+      MAIL_TRANSPORT: log
+    ports:
+      - "${UCMS_API_PORT:-3001}:3001"
+    depends_on:
+      db-migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    profiles: [app]
+    image: ${UCMS_WEB_IMAGE:-ucms-web:dev}
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      # The browser calls the API directly, so this is the host-facing address.
+      NUXT_PUBLIC_API_BASE: http://localhost:${UCMS_API_PORT:-3001}
+    ports:
+      - "${UCMS_WEB_PORT:-3000}:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  ucms_pgdata:

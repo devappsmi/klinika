@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API · tenant isolation harness (G-1 / G-2)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      BOOTSTRAP_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      DATABASE_URL: postgres://ucms_app:ucms_app_dev@localhost:5432/ucms
+      MIGRATOR_DATABASE_URL: postgres://ucms_migrator:ucms_migrator_dev@localhost:5432/ucms
+      TEST_DATABASE_URL: postgres://ucms_app:ucms_app_dev@localhost:5432/ucms_test
+      TEST_MIGRATOR_DATABASE_URL: postgres://ucms_migrator:ucms_migrator_dev@localhost:5432/ucms_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Static tenant rules (BR-030/031)
+        run: pnpm check:tenant-rules
+      - name: Typecheck
+        run: pnpm --filter @ucms/api typecheck
+      - name: Bootstrap roles + test database
+        run: pnpm --filter @ucms/api db:bootstrap
+      - name: Two-tenant harness + unit tests
+        run: pnpm --filter @ucms/api test
+      - name: Dependency audit gate (high/critical blocking; reasoned, expiring exceptions)
+        run: node scripts/audit-gate.mjs
+
+  web:
+    name: Web · typecheck + build + pseudo-locale (G-7)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: pseudo.json in sync with en.json (G-7)
+        run: node apps/web/scripts/gen-pseudo.mjs --check
+      - name: Typecheck
+        run: pnpm --filter @ucms/web typecheck
+      - run: pnpm --filter @ucms/web test
+      - run: pnpm --filter @ucms/web build
+
+  # ---------------------------------------------------------------------------
+  # Container images (WS-6 · hnv). Pull requests: build only (the Dockerfiles must keep
+  # building). main: build → push to GHCR with SBOM + max provenance → sign keyless with
+  # the workflow's GitHub OIDC identity → verify with the same gate every deploy runs
+  # (scripts/verify-image.sh). Deploys reference images by digest only.
+  # ---------------------------------------------------------------------------
+  images:
+    name: Image · ${{ matrix.app }} · build, SBOM, provenance, sign
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, web]
+    permissions:
+      contents: read
+      packages: write   # push to ghcr.io/<owner>/ucms-<app>
+      id-token: write   # Sigstore keyless signing (Fulcio certificate from GitHub OIDC)
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image name (GHCR needs lower case)
+        run: echo "IMAGE=$(echo "ghcr.io/${{ github.repository_owner }}/ucms-${{ matrix.app }}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=main,enable=${{ env.PUBLISH == 'true' }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=image-${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.app }}
+      - uses: sigstore/cosign-installer@v3
+        if: env.PUBLISH == 'true'
+      - name: Sign by digest (keyless)
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Verify exactly as a deploy will
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          UCMS_SIGNER_REPO: ${{ github.repository }}
+        run: bash scripts/verify-image.sh "${IMAGE}@${DIGEST}"
+      - name: Record the digest
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "### ucms-${{ matrix.app }}"$'\n'"\`${IMAGE}@${DIGEST}\` — signed by \`${{ github.repository }}\` ci.yml@main" >> "$GITHUB_STEP_SUMMARY"
