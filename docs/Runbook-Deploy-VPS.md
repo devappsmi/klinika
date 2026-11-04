@@ -166,6 +166,17 @@ grep '^SIGNUP_EMAIL_VERIFICATION=' .env           # SIGNUP_EMAIL_VERIFICATION=of
 
 Tanpa baris itu nilai bawaan adalah `on` (konfirmasi e-mail tetap diminta).
 
+Versi **20261104** menambah `MFA` (verifikasi dua langkah). Bawaan aplikasi `on`; untuk server development ini isi `off`:
+
+```bash
+cd /opt/ucms/deploy/vps
+grep -q '^MFA=' .env || echo 'MFA=off' | sudo tee -a .env
+grep '^MFA=' .env                                 # MFA=off
+sudo bash deploy.sh --no-build
+```
+
+Saat `off`, login hanya memakai sandi (juga untuk staf platform); layar MFA disembunyikan. Rahasia authenticator yang sudah tersimpan tidak dihapus: `MFA=on` meminta kode lagi.
+
 ## 9. Bila ada masalah
 
 | Gejala | Penyebab & langkah |
@@ -181,6 +192,7 @@ Tanpa baris itu nilai bawaan adalah `on` (konfirmasi e-mail tetap diminta).
 
 - **HTTP tanpa enkripsi**: hanya untuk uji, **jangan dipakai untuk data pasien sungguhan**.
 - Ekspor data penuh mati (`DATA_EXPORT=off`); teks ToS/DPA masih draf (`LEGAL_ALLOW_DRAFT=on`).
+- **Verifikasi dua langkah mati** (`MFA=off`): login cukup sandi. Set `MFA=on` sebelum klinik sungguhan memakai server.
 - Pendaftaran klinik **tanpa konfirmasi e-mail** (`SIGNUP_EMAIL_VERIFICATION=off`): siapa pun yang membuka `/signup` bisa membuat klinik dengan e-mail apa saja. Bila bisa, batasi siapa yang boleh membuka server: isi `UCMS_ALLOW_FROM` di `.env` dengan IP kantor/rumah Anda (dipisah spasi), lalu `sudo bash deploy.sh --no-build`. Log API menampilkan peringatan setiap kali start selama flag ini `off`. Sebelum klinik sungguhan memakai server: pasang SMTP, set `SIGNUP_EMAIL_VERIFICATION=on`, `sudo bash deploy.sh --no-build`.
 - Deploy membuat aplikasi restart beberapa detik; backup harian (RPO ≤ 24 jam), belum PITR.
 - Nanti pindah ke **domain lewat Traefik**: `deploy/vps/README.md` bagian *Setup (2)* — sebelum data pasien sungguhan, jalur Traefik → VPS lewat jaringan privat/WireGuard, dan sandi masa uji diganti.

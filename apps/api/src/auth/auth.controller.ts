@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, Res,
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { dataExportEnabled, getEnv } from '../config/env.js';
+import { dataExportEnabled, getEnv, mfaEnabled } from '../config/env.js';
 import { TenantDb } from '../db/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AuthenticatedOnly } from '../authz/require-permission.decorator.js';
@@ -99,7 +99,7 @@ export class AuthController {
       mfaEnrollmentRequired: p.mfaEnrollmentRequired,
       breakGlassActive: Boolean(p.breakGlassId),
       // Features switched on or off for this server (the UI hides what is off).
-      features: { dataExport: dataExportEnabled() },
+      features: { dataExport: dataExportEnabled(), mfa: mfaEnabled() },
       legalPending: p.legalPending,
       organizationStatus: p.organizationStatus,
     };

@@ -1,7 +1,7 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
-import { getEnv } from '../config/env.js';
+import { getEnv, mfaEnabled } from '../config/env.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { appUser, authToken, mfaRecoveryCode, organizationSecurityPolicy, role, userRole, type AppUser } from '../db/schema.js';
 import { TenantContext } from '../tenant/tenant-context.js';
@@ -83,16 +83,18 @@ export class AuthService {
       // Success: clear counters, opportunistically upgrade the hash (hny AC-1). With MFA on, the
       // password alone is not a successful login: counters clear only once the code is right,
       // so failed MFA codes accumulate toward the lockout (completeMfaLogin).
+      // MFA=off: an enrolled user signs in with the password alone; nobody is made to enrol.
+      const mfaOn = mfaEnabled();
       const upgrade = this.passwords.needsRehash(user.passwordHash) ? { passwordHash: await this.passwords.hash(input.password) } : {};
-      const clear = user.mfaEnabled ? {} : { failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null };
+      const clear = mfaOn && user.mfaEnabled ? {} : { failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null };
       await tx
         .update(appUser)
         .set({ ...clear, lastLoginAt: now, ...upgrade })
         .where(eq(appUser.id, user.id));
 
-      const mfaRequiredByRole = await this.mfaRequiredFor(tx, user.id);
+      const mfaRequiredByRole = mfaOn && (await this.mfaRequiredFor(tx, user.id));
 
-      if (user.mfaEnabled) {
+      if (mfaOn && user.mfaEnabled) {
         const mfaToken = await this.issueToken(tx, user.id, 'mfa_challenge', MFA_CHALLENGE_TTL_MS);
         await this.audit.record(tx, { action: 'auth.login.mfa_challenge', category: 'auth', actorUserId: user.id, resourceType: 'user', resourceId: user.id });
         return { kind: 'mfa_required', mfaToken: mfaToken.raw, expiresAt: mfaToken.expiresAt };
@@ -108,6 +110,7 @@ export class AuthService {
   }
 
   async completeMfaLogin(input: { mfaToken: string; code?: string; recoveryCode?: string }, meta: RequestMeta): Promise<Extract<LoginResult, { kind: 'session' }>> {
+    assertMfaOn();
     const found = await this.consumeToken(input.mfaToken, 'mfa_challenge');
     if (!found) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
 
@@ -221,6 +224,7 @@ export class AuthService {
   // ---------------------------------------------------------------------------
 
   async startMfaEnrollment(): Promise<{ secret: string; otpauthUri: string }> {
+    assertMfaOn();
     const p = this.ctx.requirePrincipal();
     const secret = generateTotpSecret();
     await this.db.withTenant(async (tx) => {
@@ -371,6 +375,11 @@ export class AuthService {
       .returning({ id: mfaRecoveryCode.id });
     return rows.length === 1;
   }
+}
+
+/** MFA=off: enrolment and the code step are not offered (404, like any feature that is off). */
+export function assertMfaOn(): void {
+  if (!mfaEnabled()) throw new NotFoundException({ code: 'FEATURE_OFF', message: 'Two-factor sign-in is not offered on this server' });
 }
 
 function normalizeRecoveryCode(c: string): string {

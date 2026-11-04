@@ -19,7 +19,7 @@ import { PlatformAuditService } from '../audit/platform-audit.service.js';
 import { TenantDb } from '../db/tenant-db.js';
 import { PLATFORM_ACCESS_KEY, type PlatformAccessSpec, type PlatformActor } from '../platform/platform-access.js';
 import { PlatformSessionService } from '../platform/platform-session.service.js';
-import { getEnv } from '../config/env.js';
+import { getEnv, mfaEnabled } from '../config/env.js';
 import { ALLOW_INCOMPLETE_SETUP_KEY } from './allow-incomplete-setup.decorator.js';
 import { ROUTE_SCOPE_KEY, type RouteScope } from './scope.decorator.js';
 import { TenantContext } from './tenant-context.js';
@@ -138,8 +138,8 @@ export class TenantScopeGuard implements CanActivate {
       const allowIncomplete = this.reflector.getAllAndOverride<boolean | undefined>(ALLOW_INCOMPLETE_SETUP_KEY, targets) ?? false;
       if (!allowIncomplete) {
         if (staff.mustChangePassword) throw new ForbiddenException({ code: 'PASSWORD_CHANGE_REQUIRED', message: 'Change your password to continue' });
-        if (!staff.mfaEnrolled) throw new ForbiddenException({ code: 'MFA_ENROLLMENT_REQUIRED', message: 'Platform staff must enrol MFA' });
-        if (!staff.mfaVerified) throw new ForbiddenException({ code: 'MFA_REQUIRED', message: 'Sign in again with your authenticator code' });
+        if (mfaEnabled() && !staff.mfaEnrolled) throw new ForbiddenException({ code: 'MFA_ENROLLMENT_REQUIRED', message: 'Platform staff must enrol MFA' });
+        if (mfaEnabled() && !staff.mfaVerified) throw new ForbiddenException({ code: 'MFA_REQUIRED', message: 'Sign in again with your authenticator code' });
       }
       actor = staff;
     }

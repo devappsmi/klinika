@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuthRateLimit, AuthRateLimitGuard, type AuthRateLimitSpec } from '../auth/auth-rate-limit.guard.js';
 import { AUTH_RULES } from '../auth/rate-limiter.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { getEnv } from '../config/env.js';
+import { getEnv, mfaEnabled } from '../config/env.js';
 import { AllowIncompleteSetup } from '../tenant/allow-incomplete-setup.decorator.js';
 import { PlatformScope, Public } from '../tenant/scope.decorator.js';
 import { CurrentPlatformActor, PlatformAccess, type PlatformActor } from './platform-access.js';
@@ -46,7 +46,7 @@ export class PlatformAuthController {
   @AllowIncompleteSetup()
   @Get('me')
   me(@CurrentPlatformActor() actor: Staff) {
-    return { id: actor.staffId, email: actor.email, displayName: actor.displayName, role: actor.role, mustChangePassword: actor.mustChangePassword, mfaEnrollmentRequired: !actor.mfaEnrolled, mfaVerified: actor.mfaVerified };
+    return { id: actor.staffId, email: actor.email, displayName: actor.displayName, role: actor.role, mustChangePassword: actor.mustChangePassword, mfaEnrollmentRequired: mfaEnabled() && !actor.mfaEnrolled, mfaVerified: actor.mfaVerified || !mfaEnabled(), features: { mfa: mfaEnabled() } };
   }
 
   @PlatformScope()

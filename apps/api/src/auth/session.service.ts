@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { appUser, breakGlassSession, organization, role, rolePermission, userRole, userSession } from '../db/schema.js';
-import { legalDraftsAllowed } from '../config/env.js';
+import { legalDraftsAllowed, mfaEnabled } from '../config/env.js';
 import { pendingDocuments } from '../legal/legal.queries.js';
 import type { Principal } from '../tenant/tenant-context.js';
 import { randomToken, sha256Hex } from './crypto.js';
@@ -125,7 +125,7 @@ export class SessionService {
         siteIds: roleRows.some((r) => r.siteId === null) ? null : [...new Set(roleRows.map((r) => r.siteId).filter((x): x is string => Boolean(x)))],
         mfaVerified: session.mfaVerified,
         mustChangePassword: user.mustChangePassword,
-        mfaEnrollmentRequired: roleRows.some((r) => r.mfaRequired) && !user.mfaEnabled,
+        mfaEnrollmentRequired: mfaEnabled() && roleRows.some((r) => r.mfaRequired) && !user.mfaEnabled,
         breakGlassId: bg?.id,
         legalPending,
         organizationStatus: org?.status ?? 'setup',

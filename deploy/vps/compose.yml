@@ -95,6 +95,8 @@ services:
       SIGNUP_EMAIL_VERIFICATION: ${SIGNUP_EMAIL_VERIFICATION:-on}
       # Full data export: off until the clinic-facing feature is wanted again (PO, 26 Oct 2026).
       DATA_EXPORT: ${DATA_EXPORT:-off}
+      # Two-factor sign-in: off on the development server (PO, 4 Nov 2026); on before real clinics.
+      MFA: ${MFA:-on}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       db-migrate: { condition: service_completed_successfully }

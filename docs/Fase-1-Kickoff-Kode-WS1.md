@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1406/1406** hijau (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **104/104** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; di Node 22 lokal 1406 hijau dan 4 uji format IDR/CLDR gagal karena data ICU Node 22, bukan karena MFA — di Node 26 belum dijalankan ulang) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **104/104** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -13,6 +13,28 @@
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
 
 ---
+
+## 0k. Verifikasi dua langkah (MFA) dimatikan di server development — 4 Nov
+
+**Keputusan PO (Firman, 4 Nov):** fungsi MFA **dihilangkan dahulu** selama pengembangan.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Sakelar `MFA` (`on`/`off`), pola yang sama dengan `DATA_EXPORT`: bawaan aplikasi `on`; kit VPS mengisi `off`. Dimatikan lewat sakelar, **bukan dihapus**: kode, tabel, rahasia authenticator, kode pemulihan, dan pengaturan MFA per peran tetap ada, sehingga `MFA=on` memulihkan semuanya.
+- Saat `off`: login (klinik dan staf platform) cukup sandi, bahkan untuk akun yang sudah mendaftarkan authenticator; tidak ada yang dipaksa mendaftar; langkah kode dan pendaftaran dijawab 404 `FEATURE_OFF`; wizard setup tidak lagi mensyaratkan MFA; sesi staf platform dianggap terverifikasi.
+- UI menyembunyikan MFA (akun saya, pengguna, peran, setup, staf platform) lewat `features.mfa` di `/v1/auth/me` dan `/v1/platform/auth/me`.
+- Log API memberi peringatan setiap start selama `off`. **Wajib kembali `on` sebelum klinik sungguhan memakai server.**
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **API** | `MFA` di `config/env.ts` + `mfaEnabled()`; `auth.service` (login, langkah kode, pendaftaran), `session.service` (`mfaEnrollmentRequired`), `platform-auth.service`, `tenant-scope.guard` (gerbang staf platform), `onboarding.service` (blocker `mfa`) |
+| **Web** | `features.mfa` di `useAuth` / `usePlatformAuth`; menu, kolom, saklar, dan aksi MFA disembunyikan saat `off` |
+| **Deploy** | `MFA` di `.env.example`, `deploy/vps/.env.example` (`off`), `compose.yml`; langkah di Runbook §8 dan §10 |
+| **Uji** | `test/auth/mfa-off.spec.ts` (4 uji): login hanya sandi, 404 untuk langkah kode/pendaftaran, staf platform, dan `MFA=on` meminta kode lagi |
+
+### Belum termasuk
+- Rate limit dan penguncian akun karena kode MFA salah hanya relevan saat `on`.
+- Review independen (subagent) belum dijalankan untuk perubahan ini.
 
 ## 0j. Daftar klinik tanpa konfirmasi e-mail (server development) — 26 Okt
 

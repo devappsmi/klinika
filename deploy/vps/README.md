@@ -34,6 +34,11 @@ to (2) changes only `.env` values — `bash deploy.sh --no-build` applies them; 
 The full data export for clinics is **off** (`DATA_EXPORT=off`, decision of 26 Oct): no
 menu entry, and its API answers 404. `DATA_EXPORT=on` brings it back.
 
+Two-factor sign-in is **off** on the development server (`MFA=off`, decision of 4 Nov): the password
+alone signs in, for clinic users and platform staff, and the MFA screens are hidden. Stored
+authenticator secrets are kept; `MFA=on` (then `bash deploy.sh --no-build`) asks for codes again.
+Set it back to `on` before real clinics use the server.
+
 ## What the server needs
 
 - Linux x86-64 with **Docker Engine 24+** and the Compose plugin **2.24.4+** (`docker compose version`).

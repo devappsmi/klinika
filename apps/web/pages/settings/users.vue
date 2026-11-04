@@ -80,7 +80,7 @@ const headers = computed(() => [
   { title: t('auth.email'), key: 'email' },
   { title: t('users.roles'), key: 'roles', sortable: false },
   { title: t('users.status'), key: 'status' },
-  { title: t('users.mfa'), key: 'mfaEnabled' },
+  ...(auth.feature('mfa') ? [{ title: t('users.mfa'), key: 'mfaEnabled' }] : []),
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
 ]);
 
@@ -119,7 +119,7 @@ async function copyTemporary() {
           <VList density="compact">
             <VListItem prepend-icon="mdi-pencil" :title="t('actions.edit')" @click="openEdit(item)" />
             <VListItem prepend-icon="mdi-lock-open-variant" :title="t('users.unlock')" :disabled="!item.lockedUntil" @click="action(item, 'unlock')" />
-            <VListItem prepend-icon="mdi-shield-refresh" :title="t('users.resetMfa')" :disabled="!item.mfaEnabled || item.id === auth.me.value?.userId" @click="action(item, 'mfa-reset')" />
+            <VListItem v-if="auth.feature('mfa')" prepend-icon="mdi-shield-refresh" :title="t('users.resetMfa')" :disabled="!item.mfaEnabled || item.id === auth.me.value?.userId" @click="action(item, 'mfa-reset')" />
             <VListItem prepend-icon="mdi-logout-variant" :title="t('users.revokeSessions')" @click="action(item, 'revoke-sessions')" />
           </VList>
         </VMenu>
