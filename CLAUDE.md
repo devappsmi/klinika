@@ -110,6 +110,9 @@ node apps/web/scripts/gen-pseudo.mjs            # after every en.json change (CI
 9. **Feature switches** are env flags in `apps/api/src/config/env.ts` (`z.enum(['on','off'])`), documented
    in `.env.example`, `deploy/vps/.env.example` and `deploy/vps/compose.yml`.
 10. Vuetify `VBtn :loading` does **not** disable the button: guard submit handlers (`if (busy.value) return`).
+11. **Typography:** Vuetify 4 has no `text-h5`, `text-body-2`, `text-caption`, ... Use its names (`text-headline-*`,
+    `text-title-*`, `text-body-small|medium|large`, `text-label-*`). The old ones still used by older screens are
+    defined in `assets/styles/main.scss`; `test/typography-classes.spec.ts` fails on any other old name.
 
 ## 6. Definition of done (the standing workflow for every change)
 
