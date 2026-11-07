@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Dashboard } from '~/composables/useReports';
-import { hasSignal, trendDelta } from '~/utils/home-metrics';
+import { hasSignal, owedSplit, trendDelta } from '~/utils/home-metrics';
 
 /**
  * Home (FR-ADM-008): today at the site, in the sections the caller's role works in — front
@@ -100,24 +100,26 @@ const TILE_ICON: Record<string, string> = {
 const CALM_TONES = ['blue', 'cyan', 'green', 'violet'] as const;
 const tileTone = (tile: Tile, i: number) => (tile.tone === 'warning' ? 'amber' : tile.tone === 'error' ? 'red' : CALM_TONES[i % CALM_TONES.length]!);
 
-const trend = computed(() => data.value?.finance?.trend ?? []);
+// The API sends 15 days: the last 14 are drawn; the whole run is what the change badges compare
+// (two completed weeks and today, see utils/home-metrics.ts).
+const TREND_SHOWN = 14;
+const trendAll = computed(() => data.value?.finance?.trend ?? []);
+const trend = computed(() => trendAll.value.slice(-TREND_SHOWN));
 const view = ref<'money' | 'visits'>('money');
 const visitSeries = computed(() => trend.value.map((x) => x.visits));
 // Nothing in the last 14 days: say so, instead of drawing an empty chart.
 const hasActivity = computed(() => hasSignal(trend.value.flatMap((x) => [x.visits, x.invoicedMinor, x.collectedMinor])));
 const invoicedSeries = computed(() => trend.value.map((x) => x.invoicedMinor));
 const collectedSeries = computed(() => trend.value.map((x) => x.collectedMinor));
-const visitDelta = computed(() => trendDelta(visitSeries.value));
-const invoicedDelta = computed(() => trendDelta(invoicedSeries.value));
-const collectedDelta = computed(() => trendDelta(collectedSeries.value));
+const visitDelta = computed(() => trendDelta(trendAll.value.map((x) => x.visits)));
+const invoicedDelta = computed(() => trendDelta(trendAll.value.map((x) => x.invoicedMinor)));
+const collectedDelta = computed(() => trendDelta(trendAll.value.map((x) => x.collectedMinor)));
+const deltaDays = computed(() => visitDelta.value?.days ?? invoicedDelta.value?.days ?? collectedDelta.value?.days);
+const pct = (n: number) => new Intl.NumberFormat(bundle.value.locale, { style: 'percent', maximumFractionDigits: 0 }).format(n / 100);
 // What finalized invoices still have outstanding, split between the patients and the payers.
 const owed = computed(() => {
   const r = data.value?.finance?.receivables;
-  if (!r) return null;
-  const patient = Math.max(0, r.patientMinor);
-  const payer = Math.max(0, r.payerMinor);
-  const total = patient + payer;
-  return { total, patient, payer, patientPct: total > 0 ? Math.round((patient / total) * 100) : 0 };
+  return r ? owedSplit(r.patientMinor, r.payerMinor) : null;
 });
 const dayLabel = (d: string, i: number) => new Intl.DateTimeFormat(bundle.value.locale, { day: 'numeric', ...(i === 0 || d.endsWith('-01') ? { month: 'short' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
 const trendDays = computed(() => trend.value.map((x, i) => ({ key: x.day, label: dayLabel(x.day, i), tooltip: f.day(x.day) })));
@@ -132,7 +134,7 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 
 <template>
   <div class="d-flex align-center flex-wrap ga-3 mb-1">
-    <h1 class="text-h5">{{ t('dashboard.title') }}</h1>
+    <h1>{{ t('dashboard.title') }}</h1>
     <span v-if="data" class="text-body-medium text-medium-emphasis">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></span>
     <VSpacer />
     <VSelect v-if="mySites.length > 1" :model-value="siteId ?? data?.siteId ?? null" :items="mySites.map((s) => ({ value: s.id, title: s.name }))" :label="t('dashboard.site')" density="compact" variant="outlined" hide-details style="max-width: 220px" data-testid="dash-site" @update:model-value="(v) => (siteId = v)" />
@@ -153,6 +155,8 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
         <VBtn variant="text" size="small" append-icon="mdi-arrow-right" to="/reports" data-testid="dash-open-reports">{{ t('dashboard.finance.openReports') }}</VBtn>
       </div>
 
+      <p v-if="deltaDays" class="text-body-small text-medium-emphasis mb-2" data-testid="dash-delta-legend">{{ t('dashboard.delta.legend', { days: deltaDays }) }}</p>
+
       <VRow class="mb-1" data-testid="dash-finance">
         <VCol cols="12" lg="7">
           <VCard class="h-100" data-testid="dash-activity">
@@ -160,13 +164,14 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
               <VCardTitle>{{ t('dashboard.activity.title') }}</VCardTitle>
               <VCardSubtitle class="text-wrap">{{ t(view === 'money' ? 'dashboard.activity.moneySubtitle' : 'dashboard.activity.visitsSubtitle') }}</VCardSubtitle>
               <template #append>
-                <VBtnToggle v-model="view" mandatory density="compact" variant="outlined" divided :aria-label="t('dashboard.activity.view')" data-testid="dash-view">
-                  <VBtn value="money" size="small">{{ t('dashboard.activity.money') }}</VBtn>
-                  <VBtn value="visits" size="small">{{ t('dashboard.activity.visits') }}</VBtn>
+                <VBtnToggle v-model="view" mandatory color="primary" density="compact" variant="outlined" divided role="group" :aria-label="t('dashboard.activity.view')" data-testid="dash-view">
+                  <VBtn value="money" size="small" :aria-pressed="view === 'money'">{{ t('dashboard.activity.money') }}</VBtn>
+                  <VBtn value="visits" size="small" :aria-pressed="view === 'visits'">{{ t('dashboard.activity.visits') }}</VBtn>
                 </VBtnToggle>
               </template>
             </VCardItem>
             <VCardText>
+              <div class="text-body-small text-medium-emphasis mb-1">{{ t('dashboard.finance.today') }}</div>
               <div class="d-flex flex-wrap gc-8 gr-3 mb-4">
                 <NuxtLink :to="reportLink('visits')" class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.visits') }}</span><span class="text-headline-small">{{ fmt.number(data.finance.today.visits) }}</span></NuxtLink>
                 <span class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.newPatients') }}</span><span class="text-headline-small">{{ fmt.number(data.finance.today.newPatients) }}</span></span>
@@ -198,14 +203,14 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
                 <div class="text-headline-small font-weight-semibold dash-money">{{ money(owed.total) }}</div>
                 <p class="text-body-medium text-medium-emphasis mt-1">{{ owed.total > 0 ? t('dashboard.owed.hint') : t('dashboard.owed.none') }}</p>
                 <div class="owed-bar mt-3" aria-hidden="true">
-                  <span class="owed-bar__patient" :style="{ width: `${owed.patientPct}%` }" />
-                  <span class="owed-bar__payer" :style="{ width: owed.total > 0 ? `${100 - owed.patientPct}%` : '0' }" />
+                  <span v-if="owed.patient > 0" class="owed-bar__patient" :style="{ width: `${owed.patientPct}%` }" />
+                  <span v-if="owed.payer > 0" class="owed-bar__payer" :style="{ width: `${owed.payerPct}%` }" />
                 </div>
                 <div class="d-flex flex-wrap gc-6 gr-1 mt-2 text-body-medium">
-                  <span><span class="owed-dot owed-dot--patient" />{{ t('dashboard.owed.patients') }} <strong>{{ money(owed.patient) }}</strong></span>
-                  <span><span class="owed-dot owed-dot--payer" />{{ t('dashboard.owed.payers') }} <strong>{{ money(owed.payer) }}</strong></span>
+                  <span><span class="owed-dot owed-dot--patient" />{{ t('dashboard.owed.patients') }} <strong>{{ money(owed.patient) }}</strong><template v-if="owed.total > 0"> · {{ pct(owed.patientPct) }}</template></span>
+                  <span><span class="owed-dot owed-dot--payer" />{{ t('dashboard.owed.payers') }} <strong>{{ money(owed.payer) }}</strong><template v-if="owed.total > 0"> · {{ pct(owed.payerPct) }}</template></span>
                 </div>
-                <VBtn variant="text" size="small" class="mt-2 ml-n2" append-icon="mdi-arrow-right" :to="reportLink('receivables')">{{ t('dashboard.owed.open') }}</VBtn>
+                <VBtn variant="text" size="small" class="mt-2 ms-n2" append-icon="mdi-arrow-right" :to="reportLink('receivables')">{{ t('dashboard.owed.open') }}</VBtn>
               </VCardText>
             </VCard>
           </div>
@@ -250,7 +255,7 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
   text-decoration: none;
   min-width: 120px;
 }
-a.dash-figure:hover .text-h5 {
+a.dash-figure:hover .text-headline-small {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -259,7 +264,7 @@ a.dash-figure:hover .text-h5 {
   text-align: center;
 }
 .dash-mini {
-  flex: 1 1 150px;
+  flex: 1 1 200px;
   min-width: 0;
 }
 .dash-money {
@@ -274,6 +279,9 @@ a.dash-figure:hover .text-h5 {
 }
 .owed-bar__patient {
   background: rgb(var(--v-theme-tone-blue));
+  /* A gap between the two segments: blue and violet are close in lightness, so the bar must not rely on hue. */
+  border-inline-end: 2px solid rgb(var(--v-theme-surface));
+  box-sizing: border-box;
 }
 .owed-bar__payer {
   background: rgb(var(--v-theme-tone-violet));

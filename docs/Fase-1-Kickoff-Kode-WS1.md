@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **171/171** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **180/180** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -19,8 +19,9 @@
 **Keputusan PO (Firman, 7 Nov):** "di menu home model UI nya buat seperti ini" (tangkapan layar dasbor analitik: kartu angka berwarna, grafik tren, kartu kecil, daftar metrik).
 
 Keputusan yang saya ambil dan bisa diubah:
-- **Hanya data nyata** dari `/v1/dashboard`. Elemen contoh yang tidak punya data dilewati: radar kinerja, rentang Day/Week/Month dan 3M/6M/1Y (API hanya memberi 14 hari), garis target (belum ada target). Sebagai gantinya ada sakelar *Money / Visits* pada kartu aktivitas.
-- **Lencana perubahan** (naik/turun) hanya muncul bila tren mendukung: hari-hari lengkap terakhir dibanding jumlah hari yang sama sebelumnya (6 lawan 6); hari ini tidak dihitung karena masih berjalan (setengah hari akan terbaca seperti penurunan); tidak muncul bila pembandingnya nol. Arah ditandai panah, tanda, dan kalimat untuk pembaca layar, bukan hanya warna.
+- **Hanya data nyata** dari `/v1/dashboard`. Elemen contoh yang tidak punya data dilewati: radar kinerja, rentang Day/Week/Month dan 3M/6M/1Y (API hanya memberi 14–15 hari), garis target (belum ada target). Sebagai gantinya ada sakelar *Money / Visits* pada kartu aktivitas.
+- **Lencana perubahan** (naik/turun) hanya muncul bila tren mendukung: **7 hari lengkap terakhir dibanding 7 hari sebelumnya** (dua minggu utuh, jadi tiap hari dalam minggu berbobot sama; klinik yang libur Minggu tidak tampak "turun" tiap Sabtu). Hari ini tidak dihitung karena masih berjalan; tidak muncul bila pembandingnya nol atau minggu terbaru negatif (net invoiced bisa negatif setelah pembatalan). Arah ditandai panah, tanda (dari `Intl`, bukan kode), dan kalimat yang menyebut periodenya untuk pembaca layar; satu baris legenda di atas blok menjelaskan lencana secara kasatmata.
+- **Perubahan kecil di API (satu-satunya):** `TREND_DAYS` 14 → 15 di `apps/api/src/reports/dashboard.ts` agar tersedia dua minggu utuh ditambah hari ini; asersi panjang tren di `reports-flow.spec.ts` ikut diubah. Web tetap menggambar 14 hari terakhir.
 - **Warna kartu:** biru, sian, hijau, dan ungu untuk angka biasa; kuning dan merah hanya untuk peringatan (stok rendah, bagan belum ditandatangani, batch kedaluwarsa). Nilai warna ada di tema (`tone-*`), kontrasnya diuji.
 - Bagian per peran (front desk, klinis, farmasi, kasir) tetap ada dan tetap membuka daftar kerjanya; hanya tampilannya menjadi kartu berwarna dengan ikon. Peran tanpa data keuangan tidak melihat blok analitik.
 - Keadaan kosong: tanpa aktivitas 14 hari, grafik diganti pesan; deret yang semuanya nol tidak menggambar garis tren; deret datar tidak diberi isi area.
@@ -31,7 +32,7 @@ Keputusan yang saya ambil dan bisa diubah:
 |---|---|
 | **Halaman** | `pages/index.vue`: blok analitik untuk peran keuangan (kartu aktivitas + sakelar, dua kartu "hari ini", piutang pasien/penjamin, empat kartu bulan), bagian per peran sebagai kartu bertint; semua tautan, `data-testid`, pemilih situs, dan penyegaran 60 detik dipertahankan |
 | **Komponen** | `components/home/KpiCard.vue`, `MetricCard.vue`, `DeltaBadge.vue`, `Sparkline.vue` |
-| **Logika murni** | `utils/home-metrics.ts` (`trendDelta`, geometri sparkline, `hasSignal`, `isFlat`), 11 uji di `test/home-metrics.spec.ts` |
+| **Logika murni** | `utils/home-metrics.ts` (`trendDelta`, `deltaParts`, `owedSplit`, geometri sparkline, `hasSignal`, `isFlat`), 20 uji di `test/home-metrics.spec.ts`, termasuk klinik yang libur Minggu dan pemisahan piutang tanpa NaN |
 | **Tema** | Token `tone-blue/cyan/green/violet/amber/red` (+ `-surface`) di kedua tema; `test/theme-contrast.spec.ts` kini 50 uji, termasuk ink di atas tint, label 85 %, chip ikon, dan lencana di atas kartu bertint |
 | **i18n** | `dashboard.activity.*`, `kpi.*`, `mini.*`, `owed.*`, `delta.*`; `pseudo.json` dibangkitkan ulang |
 
@@ -39,12 +40,24 @@ Keputusan yang saya ambil dan bisa diubah:
 Klinik demo diselesaikan wizard setupnya (status `configured`) agar `/` tidak dialihkan ke `/setup`. Diuji dengan (a) API asli berdata kosong dan (b) respons `/v1/dashboard` sintetis yang disisipkan **hanya di browser uji** (tidak ada di repo), pada mode terang dan gelap, 1440 / 1024 / 390 px, serta pseudo-locale 1024 px; juga peran dokter saja, kasir saja, dan tanpa data. Tanpa error konsol, tanpa overflow horizontal, tanpa teks `NaN`/`undefined`.
 
 ### Review independen
-(diisi setelah review selesai)
+Subagent baru (tanpa kesimpulan saya) mereview commit Home: 11 temuan, semuanya diperiksa ulang; angka, satuan, tautan, izin, `data-testid`, pemilih situs, penyegaran 60 detik sama dengan halaman lama, dan uji kontras dinyatakan benar.
+1. **Lencana bias hari dalam seminggu** (benar, terkonfirmasi lewat simulasi: Sabtu −16,7 % merah, Minggu +20 % hijau tanpa perubahan nyata): jendela 6 hari tidak berisi hari yang sama. Diperbaiki: 7 lawan 7 (butuh 15 titik, API `TREND_DAYS` 15), dengan uji klinik yang libur Minggu untuk ketujuh kemungkinan "hari ini".
+2. **Empat angka kartu aktivitas tidak berkata "hari ini"** (benar): ditambah keterangan "Today" di atas baris angka.
+3. **Lencana tak menyebut periodenya** (benar): kalimat kini menyebut "7 hari lengkap terakhir dibanding 7 sebelumnya", dan satu baris legenda kasatmata ada di atas blok.
+4. **Sakelar Money/Visits tanpa status** (benar): `role="group"`, `aria-pressed` pada tiap tombol, `color="primary"`; terbukti di browser.
+5. **Urutan baca kartu KPI** (benar): lencana dipindah ke akhir DOM dan diletakkan di kanan atas dengan CSS; nama tautan kini dimulai dari angka.
+6. **Sisa kelas Vuetify 3** (benar): pemilih hover `.text-h5` diganti `.text-headline-small`; kelas mati pada `h1` dihapus.
+7. **Bar piutang bergantung pada rona** (benar: biru dan ungu hampir sama terang): persentase ditambahkan di legenda dan ada celah 2 px di antara segmen.
+8. **Tanda +/− ditulis di kode** (benar): kini dari `Intl` (`signDisplay`).
+9. **`ml-n2` bukan properti logis** (benar): `ms-n2`.
+10. **Kartu "hari ini" terlalu sempit di 390 px** (dugaan, masuk akal): basis 150 → 200 px agar bertumpuk di ponsel.
+11. **Persentase dari angka negatif** (benar): `trendDelta` tidak mengklaim apa pun bila minggu terbaru negatif.
+Uji yang kurang juga ditambah: keseimbangan hari dalam seminggu, batas tepat 14 versus 15 nilai, `deltaParts` (pembulatan ke 0, `goodWhen`), dan `owedSplit` (nol, sisi negatif, jumlah persen 100).
 
 ### Belum termasuk
 - Safari/Firefox dan pembaca layar belum dicek.
 - Angka yang dilihat adalah data kosong dan data sintetis; belum dengan data klinik nyata yang banyak.
-- Suite API tidak dijalankan ulang: tidak ada perubahan API. CI API masih merah pada 4 uji format IDR yang sudah ada sebelumnya.
+- Suite API penuh tidak dijalankan ulang; yang dijalankan: `reports-flow.spec.ts` utuh (hanya 3 uji format IDR lama yang merah) dan typecheck API. CI API masih merah pada 4 uji format IDR yang sudah ada sebelumnya.
 
 ## 0m. `main` jadi branch utama; server selalu mengikuti `main` — 7 Nov
 
@@ -696,7 +709,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 171/171
+pnpm --filter @ucms/web test       # harus 180/180
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```

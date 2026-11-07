@@ -31,7 +31,6 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   <component :is="to ? NuxtLink : 'div'" v-bind="to ? { to } : {}" class="kpi" :class="[`kpi--${tone}`, { 'kpi--compact': compact, 'kpi--link': !!to }]">
     <div class="kpi__top">
       <span class="kpi__icon" aria-hidden="true"><VIcon :icon="icon" /></span>
-      <HomeDeltaBadge v-if="delta" :pct="delta.pct" :days="delta.days" :good-when="goodWhen" />
     </div>
     <div class="kpi__value">{{ value }}</div>
     <div class="kpi__label">{{ label }}</div>
@@ -39,11 +38,14 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
       <span class="kpi__note">{{ note }}</span>
       <span v-if="showSpark" class="kpi__spark"><HomeSparkline :values="spark!" kind="line" :width="72" :height="28" /></span>
     </div>
+    <!-- Last in the DOM so a screen reader reads the figure first; placed top-right by CSS. -->
+    <HomeDeltaBadge v-if="delta" class="kpi__delta" :pct="delta.pct" :days="delta.days" :good-when="goodWhen" />
   </component>
 </template>
 
 <style scoped>
 .kpi {
+  position: relative;
   --tone: var(--v-theme-tone-blue);
   --tone-surface: var(--v-theme-tone-blue-surface);
   display: flex;
@@ -87,9 +89,12 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
 .kpi__top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   margin-bottom: 8px;
+}
+.kpi__delta {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 18px;
 }
 .kpi__icon {
   display: inline-grid;
@@ -134,6 +139,10 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
 }
 .kpi--compact .kpi__top {
   margin-bottom: 4px;
+}
+.kpi--compact .kpi__delta {
+  top: 12px;
+  inset-inline-end: 14px;
 }
 .kpi--compact .kpi__icon {
   width: 32px;

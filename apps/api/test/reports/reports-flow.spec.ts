@@ -525,7 +525,7 @@ describe('dashboard & core reports', () => {
       expect((await as(t.cashier, 'GET', `/v1/dashboard?siteId=${h.tenantB.siteId}`)).statusCode).toBe(404);
     });
 
-    it('gives the manager today, the month and a 14-day trend — the reports\' own numbers', async () => {
+    it('gives the manager today, the month and a 15-day trend (two whole weeks and today) — the reports\' own numbers', async () => {
       const dash = await ok(as(manager, 'GET', `/v1/dashboard?siteId=${br2}`));
       const rev = summary(await report(manager, 'revenue', { siteId: br2, from: today, to: today }));
       const month = summary(await report(manager, 'revenue', { siteId: br2 }));
@@ -533,7 +533,7 @@ describe('dashboard & core reports', () => {
       expect(dash.finance.today).toMatchObject({ invoicedMinor: rev.net, collectedMinor: rev.collected, visits: 3, newPatients: 1 });
       expect(dash.finance.month).toMatchObject({ from: `${today.slice(0, 8)}01`, invoicedMinor: month.net, collectedMinor: month.collected });
       expect(dash.finance.receivables).toEqual({ patientMinor: recv.patientOutstanding, payerMinor: recv.payerOutstanding });
-      expect(dash.finance.trend).toHaveLength(14);
+      expect(dash.finance.trend).toHaveLength(15);
       expect(dash.finance.trend.at(-1)).toEqual({ day: today, visits: 3, invoicedMinor: rev.net, collectedMinor: rev.collected });
       expect(dash.finance.trend.at(-4)).toMatchObject({ day: day(-3), invoicedMinor: 2220 });
     });

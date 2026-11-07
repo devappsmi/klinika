@@ -2126,9 +2126,10 @@
       "open": "Open the receivables report"
     },
     "delta": {
-      "up": "Up {pct} over the {days} days before",
-      "down": "Down {pct} over the {days} days before",
-      "flat": "No change over the {days} days before"
+      "up": "Up {pct}: the last {days} completed days against the {days} before",
+      "down": "Down {pct}: the last {days} completed days against the {days} before",
+      "flat": "No change: the last {days} completed days against the {days} before",
+      "legend": "Change badges compare the last {days} completed days with the {days} before; today is left out because it is still running."
     }
   },
   "reports": {
