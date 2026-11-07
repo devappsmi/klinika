@@ -3,7 +3,8 @@
  * scripts/seed-master-data.mjs. Everything here is invented: names, licence numbers, payers,
  * phone numbers and addresses do not belong to real people or companies. E-mail addresses use
  * the reserved `.example` top-level domain (RFC 2606), so an invitation e-mail reaches nobody.
- * Prices are rupiah (major units) and only indicative.
+ * Phone numbers start with +62 000, which is not a dialable Indonesian number: no message
+ * can reach a real person. Prices are rupiah (major units) and only indicative.
  */
 
 /** A small seeded PRNG (mulberry32): the same --seed gives the same data. */
@@ -37,7 +38,8 @@ export const STAFF = [
   { local: 'rina.kusuma', name: 'Rina Kusuma, A.Md.Kep.', role: 'nurse', profession: 'nurse' },
   { local: 'dewi.anggraini', name: 'Dewi Anggraini, A.Md.Kep.', role: 'nurse', profession: 'nurse' },
   { local: 'fajar.hidayat', name: 'Ns. Fajar Hidayat, S.Kep.', role: 'nurse', profession: 'nurse' },
-  { local: 'nur.aisyah', name: 'Bd. Nur Aisyah, A.Md.Keb.', role: 'nurse', profession: 'midwife' },
+  // The doctor role: it may sign encounters, which a midwife does for antenatal visits.
+  { local: 'nur.aisyah', name: 'Bd. Nur Aisyah, A.Md.Keb.', role: 'doctor', profession: 'midwife', schedule: { days: [1, 3, 5], start: '08:00', end: '12:00', slot: 20, capacity: 1 } },
   { local: 'hendra.saputra', name: 'apt. Hendra Saputra, S.Farm.', role: 'pharmacy', profession: 'pharmacist' },
   { local: 'lina.marlina', name: 'Lina Marlina, A.Md.Farm.', role: 'pharmacy' },
   { local: 'putri.ramadhani', name: 'Putri Ramadhani', role: 'registration' },
@@ -152,7 +154,7 @@ export const DRUGS = [
   ['Salbutamol nebule 2.5 mg/2.5 mL', 'salbutamol', 'nebule', '2.5 mg/2.5 mL', 'nebule', 'inhalation', 'drug', 50, 6000],
   ['Antacid suspension', 'aluminium hydroxide + magnesium hydroxide', 'suspension', '200/200 mg/5 mL', 'bottle', 'oral', 'drug', 20, 9000],
   ['Omeprazole 20 mg capsule', 'omeprazole', 'capsule', '20 mg', 'capsule', 'oral', 'drug', 200, 1000],
-  ['Ranitidine 150 mg tablet', 'ranitidine', 'tablet', '150 mg', 'tablet', 'oral', 'drug', 100, 500],
+  ['Lansoprazole 30 mg capsule', 'lansoprazole', 'capsule', '30 mg', 'capsule', 'oral', 'drug', 100, 1500],
   ['Domperidone 10 mg tablet', 'domperidone', 'tablet', '10 mg', 'tablet', 'oral', 'drug', 200, 600],
   ['Loperamide 2 mg tablet', 'loperamide', 'tablet', '2 mg', 'tablet', 'oral', 'drug', 100, 500],
   ['Oral rehydration salts sachet', 'oral rehydration salts', 'powder', '200 mL', 'sachet', 'oral', 'drug', 100, 1500],
@@ -222,9 +224,15 @@ const STREETS = ['Jl. Merdeka', 'Jl. Sudirman', 'Jl. Diponegoro', 'Jl. Ahmad Yan
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
+/**
+ * Birth dates count from a fixed year, not from today: the same seed gives the same patients
+ * next year too, so a re-run still recognises them.
+ */
+const BASE_YEAR = 2026;
+
 /** Patients as rows of the patients import file (apps/api/src/imports/import-specs.ts). */
-export function patients(r, count, today) {
-  const year = Number(today.slice(0, 4));
+export function patients(r, count) {
+  const year = BASE_YEAR;
   const out = [];
   const seen = new Set();
   for (let guard = 0; out.length < count && guard < count * 20; guard++) {
@@ -236,7 +244,7 @@ export function patients(r, count, today) {
     const [city, region, postal] = r.pick(PLACES);
     const given = r.pick(female ? FEMALE : MALE);
     const family = r.pick(FAMILY);
-    const phone = age >= 15 && r.chance(0.85) ? `+62 8${r.pick(['11', '12', '13', '21', '22', '52', '53', '57', '77', '78', '95', '96'])} ${r.int(1000, 9999)} ${r.int(1000, 9999)}` : '';
+    const phone = age >= 15 && r.chance(0.85) ? `+62 000 ${r.int(1000, 9999)} ${r.int(1000, 9999)}` : '';
     const row = {
       given_name: given,
       family_name: family,

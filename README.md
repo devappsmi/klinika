@@ -264,8 +264,10 @@ stock of every drug. Prices are rupiah: the clinic must be in IDR.
 It works through the API, signed in as the Clinic Administrator (the pharmacist for the
 stock) — the same path as the screens and the master data import — so tenant isolation,
 validation, the database guards and the audit trail apply; it never writes SQL. A re-run adds
-only what is missing. Names, licences, payers, phones and addresses are invented; e-mail
-addresses use the reserved `.example` domain, so invitation e-mails reach nobody.
+only what is missing. Names, licences, payers and addresses are invented; phone numbers start
+with `+62 000` (not dialable); e-mail addresses must use a reserved domain (`.example` by
+default), so invitation e-mails reach nobody. It refuses a server whose Terms of Service are
+final (`LEGAL_ALLOW_DRAFT=off`): only development servers accept drafts.
 
 ```bash
 # a new clinic (server with SIGNUP_EMAIL_VERIFICATION=off and LEGAL_ALLOW_DRAFT=on)
@@ -274,8 +276,9 @@ UCMS_SEED_PASSWORD='…' node scripts/seed-master-data.mjs --url http://localhos
 UCMS_SEED_PASSWORD='…' node scripts/seed-master-data.mjs --url http://localhost:3001 --clinic <slug> --email <admin e-mail> --dry-run
 ```
 
-The staff accounts get one password (`UCMS_SEED_STAFF_PASSWORD`, or a random one printed at the
-end); keep it: a later `--with-stock` run signs in as the pharmacist with it. `--help` lists
+The staff accounts get one password (`UCMS_SEED_STAFF_PASSWORD`, or a random one printed before
+the first account is created); keep it: a later `--with-stock` run signs in as the pharmacist
+with it. With `MFA=on` pass the administrator's code with `--totp`. `--help` lists
 every option (`--patients <n>`, `--seed <n>`, `--email-domain`). Never run it against a server
 with real patient data.
 

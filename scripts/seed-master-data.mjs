@@ -13,11 +13,14 @@
  * validation, the database guards and the audit trail all apply. Nothing touches SQL.
  *
  * Re-running is safe: what is already there (same e-mail, code, drug name, patient name +
- * date of birth) is skipped, so a second run only adds what is missing.
+ * date of birth, the opening stock receipt) is skipped, so a second run only adds what is missing.
+ *
+ * It refuses a server whose Terms of Service are final (not drafts): drafts are accepted only
+ * with LEGAL_ALLOW_DRAFT=on, a development-server setting — real clinics never get this data.
  *
  * Node 22+, no dependencies. Usage: see --help.
  */
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DRUGS, FAVOURITE_DIAGNOSES, PAYERS, SERVICES, STAFF, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
 
 const HELP = `Seed a clinic with synthetic master data (development / demo servers only).
@@ -34,31 +37,41 @@ Options
   --new-clinic <name>      sign up a new clinic instead (Indonesia, Asia/Jakarta, IDR)
   --email <e-mail>         Clinic Administrator
   --password <pw>          their password; better: env UCMS_SEED_PASSWORD (asked for if missing)
+  --totp <code>            the administrator's authenticator code, on a server with MFA=on
   --staff-password <pw>    password for the new staff accounts; better: env UCMS_SEED_STAFF_PASSWORD
-                           (default: one random password, printed at the end)
-  --email-domain <domain>  staff e-mail domain (default klinik-demo.example — reserved, no real inbox)
+                           (default: one random password, printed BEFORE any account is created)
+  --email-domain <domain>  staff e-mail domain (default klinik-demo.example); only reserved
+                           domains (.example .test .invalid .localhost, example.com/.net/.org)
   --patients <n>           synthetic patients (default 200, max 5000)
   --with-stock             also receive an opening stock of every drug (a goods receipt: stock
                            movements are permanent and cannot be deleted afterwards)
-  --seed <n>               random seed (default 2026): the same seed gives the same data
-  --dry-run                show what would be created, change nothing
+  --seed <n>               random seed, an integer (default 2026): the same seed gives the same data
+  --dry-run                show what would be created; changes no clinic data (it still signs in
+                           and runs the import's dry-run check, both of which are audited)
+  --any-currency           load the rupiah numbers into a clinic that is not in IDR
+  --help
   --help`;
 
 // ---- arguments -------------------------------------------------------------------------------
 
+const FLAGS = new Set(['with-stock', 'dry-run', 'any-currency', 'help']);
+const VALUES = new Set(['url', 'clinic', 'new-clinic', 'email', 'password', 'totp', 'staff-password', 'email-domain', 'patients', 'seed']);
+
+/** Known options only: a typo or a missing value stops the run instead of changing its meaning. */
 function parseArgs(argv) {
-  const flags = new Set(['with-stock', 'dry-run', 'any-currency', 'help']);
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`Unexpected argument: ${a}`);
     const [k, inline] = a.slice(2).split(/=(.*)/s, 2);
-    if (flags.has(k)) out[k] = true;
-    else {
+    if (FLAGS.has(k)) {
+      if (inline !== undefined) throw new Error(`--${k} takes no value`);
+      out[k] = true;
+    } else if (VALUES.has(k)) {
       const v = inline ?? argv[++i];
-      if (v === undefined) throw new Error(`--${k} needs a value`);
+      if (v === undefined || (inline === undefined && v.startsWith('--'))) throw new Error(`--${k} needs a value`);
       out[k] = v;
-    }
+    } else throw new Error(`Unknown option --${k} (see --help)`);
   }
   return out;
 }
@@ -155,9 +168,13 @@ class Client {
     return this.request('PATCH', path, { json });
   }
 
-  async login(slug, email, password) {
-    const r = await this.post('/v1/auth/login', { organizationSlug: slug, email, password });
-    if (r?.mfaRequired || r?.mfaToken) throw new Error(`${email}: the server asks for an authenticator code (MFA=on). Run with an account without MFA, or on a server with MFA=off.`);
+  /** Signs in; an authenticator code is used when the server asks for one (MFA=on). */
+  async login(slug, email, password, totp) {
+    let r = await this.post('/v1/auth/login', { organizationSlug: slug, email, password });
+    if (r?.mfaRequired) {
+      if (!totp) throw new Error(`${email}: the server asks for an authenticator code (MFA=on): pass --totp <code>`);
+      r = await this.post('/v1/auth/mfa/verify', { mfaToken: r.mfaToken, code: totp });
+    }
     return r;
   }
 }
@@ -202,20 +219,34 @@ async function importFile(client, entity, columns, rows, dryRun) {
 
 // ---- the run -------------------------------------------------------------------------------------
 
+const RESERVED_DOMAIN = /(^|\.)(example|test|invalid|localhost)$|(^|\.)example\.(com|net|org)$/;
+const isLocal = (u) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(u).hostname);
+/** A UUID that is the same for the same input: a retried goods receipt is posted only once. */
+const stableUuid = (text) => {
+  const h = createHash('sha256').update(text).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) return log(HELP);
-  const base = args.url ?? 'http://localhost:3001';
+  const base = (args.url ?? 'http://localhost:3001').replace(/\/+$/, '');
   const dryRun = Boolean(args['dry-run']);
-  const patientCount = Math.min(Math.max(Number(args.patients ?? 200) || 0, 0), 5000);
-  const domain = (args['email-domain'] ?? 'klinik-demo.example').toLowerCase();
+  if (!/^\d+$/.test(args.patients ?? '200')) throw new Error('--patients takes a whole number');
+  const patientCount = Math.min(Number(args.patients ?? 200), 5000);
+  if (!/^-?\d+$/.test(args.seed ?? '2026')) throw new Error('--seed takes an integer');
   const seed = Number(args.seed ?? 2026);
+  const domain = (args['email-domain'] ?? 'klinik-demo.example').toLowerCase();
+  if (!RESERVED_DOMAIN.test(domain)) throw new Error(`--email-domain ${domain} is not a reserved domain: the staff invitation e-mails could reach real inboxes. Use e.g. klinik-demo.example`);
   const email = args.email;
   if (!email) throw new Error('--email is required (see --help)');
   if (!args.clinic && !args['new-clinic']) throw new Error('--clinic <slug> or --new-clinic <name> is required (see --help)');
+  if (args.clinic && args['new-clinic']) throw new Error('--clinic or --new-clinic, not both');
+  if (args['new-clinic'] && dryRun) throw new Error('--dry-run needs an existing clinic (--clinic)');
+  if (base.startsWith('http://') && !isLocal(base)) log(`Warning: ${base} is plain HTTP — the passwords cross the network unencrypted. Prefer running on the server itself (see deploy/vps/README.md).`);
   const password = args.password ?? process.env.UCMS_SEED_PASSWORD ?? (await askHidden(`Password for ${email}: `));
-  const staffPassword = args['staff-password'] ?? process.env.UCMS_SEED_STAFF_PASSWORD ?? `Demo-${randomBytes(9).toString('base64url')}`;
-  const staffPasswordGenerated = !args['staff-password'] && !process.env.UCMS_SEED_STAFF_PASSWORD;
+  const staffPasswordGiven = args['staff-password'] ?? process.env.UCMS_SEED_STAFF_PASSWORD;
+  const staffPassword = staffPasswordGiven ?? `Demo-${randomBytes(9).toString('base64url')}`;
   // One stream per section: what a section draws never shifts another (a re-run finds the same patients).
   const r = rng(seed);
   const rPayers = rng(seed + 1);
@@ -223,25 +254,30 @@ async function main() {
   const rEnrol = rng(seed + 3);
   const rStock = rng(seed + 4);
 
-  log(`UCMS synthetic master data → ${base}${dryRun ? '  (dry run: nothing is changed)' : ''}`);
+  const runStart = Date.now() - 5_000; // a replayed receipt was made before this (some clock slack)
+  log(`UCMS synthetic master data → ${base}${dryRun ? '  (dry run: no clinic data is changed)' : ''}`);
   const admin = new Client(base);
-  let slug = args.clinic;
+
+  // 0. Development servers only: the Terms of Service in force must be drafts (LEGAL_ALLOW_DRAFT=on).
+  const docs = await admin.get('/v1/legal/current');
+  if (!docs.length || docs.some((d) => !d.isDraft)) throw new Error('This server has final Terms of Service (LEGAL_ALLOW_DRAFT is off): it may hold real clinics. Synthetic data is for development servers only — nothing was changed.');
 
   // 1. The session (and the clinic, when asked for a new one).
+  let slug = args.clinic;
   if (args['new-clinic']) {
-    if (dryRun) throw new Error('--dry-run needs an existing clinic (--clinic)');
-    const docs = await admin.get('/v1/legal/current');
     const tos = docs.find((d) => d.kind === 'tos');
     const dpa = docs.find((d) => d.kind === 'dpa');
-    if (!tos || !dpa) throw new Error('The server has no current Terms of Service / DPA (LEGAL_ALLOW_DRAFT=on on a development server)');
+    if (!tos || !dpa) throw new Error('The server has no current Terms of Service / DPA');
     const res = await admin.post('/v1/signup', { email, password, displayName: 'Admin Klinik Demo', clinicName: args['new-clinic'], countryCode: 'ID', timezone: 'Asia/Jakarta', locale: 'en', tosDocumentId: tos.id, dpaDocumentId: dpa.id, acceptTerms: true });
     if (res.status !== 'provisioned' || !res.signedIn) throw new Error(`Sign-up did not create the clinic at once (status ${res.status}): the server needs SIGNUP_EMAIL_VERIFICATION=off, or the sign-up is held for review at /platform/signups`);
     slug = res.organizationSlug;
     log(`Clinic created: ${args['new-clinic']} (sign-in code: ${slug})`);
   } else {
-    await admin.login(slug, email, password);
+    const res = await admin.login(slug, email, password, args.totp);
+    if (res.mustChangePassword) throw new Error(`${email} must change the temporary password first: sign in once in the web app, then run this again`);
   }
   const me = await admin.get('/v1/auth/me');
+  if (me.mfaEnrollmentRequired) throw new Error(`${email} must enrol an authenticator first (MFA=on): do it in the web app, then run this again with --totp`);
   log(`Signed in as ${me.user?.displayName ?? me.displayName ?? email} at "${slug}"`);
 
   const loc = await admin.get('/v1/config/localization');
@@ -251,7 +287,7 @@ async function main() {
 
   // 2. A new clinic: profile and setup wizard, so it can be used at once.
   if (args['new-clinic']) {
-    await admin.patch('/v1/organization', { legalName: `${args['new-clinic']} (demo)`, address: { line1: 'Jl. Contoh Raya No. 1', city: 'Bandung', region: 'Jawa Barat', postalCode: '40111', countryCode: 'ID' }, phone: '+62 22 555 0100', email: `info@${domain}` });
+    await admin.patch('/v1/organization', { legalName: `${args['new-clinic']} (demo)`, address: { line1: 'Jl. Contoh Raya No. 1', city: 'Bandung', region: 'Jawa Barat', postalCode: '40111', countryCode: 'ID' }, phone: '+62 000 0000 0100', email: `info@${domain}` });
     for (const step of ['account', 'profile', 'localization', 'regulatory']) {
       try {
         await admin.post(`/v1/onboarding/steps/${step}/complete`, {});
@@ -272,33 +308,40 @@ async function main() {
   const users = await admin.get('/v1/users');
   const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
   const staff = STAFF.map((s) => ({ ...s, email: `${s.local}@${domain}` }));
+  for (const s of staff) if (!roles.has(s.role)) throw new Error(`The clinic has no role "${s.role}"`);
+  const toCreate = staff.filter((s) => !byEmail.has(s.email));
+  for (const s of staff) if (byEmail.has(s.email)) s.userId = byEmail.get(s.email).id;
+  const stuck = staff.filter((s) => byEmail.get(s.email)?.mustChangePassword);
+  if (stuck.length) log(`  note: ${stuck.map((s) => s.email).join(', ')} still have a temporary password (an earlier run stopped): reset it under Settings → Users`);
+
   const created = [];
-  for (const s of staff) {
-    const existing = byEmail.get(s.email);
-    if (existing) {
-      s.userId = existing.id;
-      continue;
-    }
-    const roleId = roles.get(s.role);
-    if (!roleId) throw new Error(`The clinic has no role "${s.role}"`);
+  if (toCreate.length && !dryRun) {
+    // Check the staff password BEFORE any account exists (the clinic's password policy), and show a
+    // generated one now: an account whose password nobody knows cannot be fixed by a re-run.
+    const policy = await admin.get('/v1/signup/config').catch(() => ({ minPasswordLength: 12 }));
+    if (staffPassword.length < (policy.minPasswordLength ?? 12)) throw new Error(`The staff password is shorter than ${policy.minPasswordLength} characters`);
+    const inside = staff.find((s) => staffPassword.toLowerCase().includes(s.local.split('.')[0]) || staffPassword.toLowerCase().includes(s.local));
+    if (inside) throw new Error(`The staff password contains a staff e-mail name (${inside.local}): the password policy refuses that`);
+    if (!staffPasswordGiven) log(`  >>> password of the new staff accounts: ${staffPassword}   (write it down now)`);
+  }
+  for (const s of toCreate) {
     if (dryRun) {
       created.push(s);
       continue;
     }
-    const res = await admin.post('/v1/users', { email: s.email, displayName: s.name, assignments: [{ roleId, siteId: null }] });
+    // Create, then at once sign in as the new user and replace the temporary password.
+    const res = await admin.post('/v1/users', { email: s.email, displayName: s.name, assignments: [{ roleId: roles.get(s.role), siteId: null }] });
     s.userId = res.user.id;
-    s.temporaryPassword = res.temporaryPassword;
     created.push(s);
-  }
-  log(`  ${dryRun ? 'would create' : 'created'} ${created.length}, already there ${staff.length - created.length}`);
-
-  // New accounts must change the temporary password: sign in as each one and set the staff password.
-  // A new doctor also gets the everyday ICD-10 diagnoses as favourites.
-  for (const s of dryRun ? [] : created) {
     const c = new Client(base);
-    await c.login(slug, s.email, s.temporaryPassword);
-    await c.post('/v1/auth/password/change', { currentPassword: s.temporaryPassword, newPassword: staffPassword });
-    if (s.role === 'doctor') {
+    try {
+      await c.login(slug, s.email, res.temporaryPassword);
+      await c.post('/v1/auth/password/change', { currentPassword: res.temporaryPassword, newPassword: staffPassword });
+    } catch (e) {
+      throw new Error(`${s.email} was created but its password could not be set (${e.message}). Its temporary password is: ${res.temporaryPassword}`);
+    }
+    // A new doctor gets the everyday ICD-10 diagnoses as favourites (a convenience: never stops the run).
+    if (s.role === 'doctor' && s.profession !== 'midwife') {
       let n = 0;
       for (const code of FAVOURITE_DIAGNOSES) {
         try {
@@ -310,14 +353,16 @@ async function main() {
             n++;
           }
         } catch {
-          /* a favourite is a convenience: never stop the run for it */
+          /* ignore */
         }
       }
       s.favourites = n;
     }
     await c.post('/v1/auth/logout', {}).catch(() => {});
   }
-  if (!dryRun && created.length) log(`  passwords set; ICD-10 favourites for ${created.filter((s) => s.role === 'doctor').map((s) => `${s.name} (${s.favourites})`).join(', ') || 'no new doctor'}`);
+  log(`  ${dryRun ? 'would create' : 'created'} ${created.length}, already there ${staff.length - toCreate.length}`);
+  const favs = created.filter((s) => s.favourites !== undefined);
+  if (favs.length) log(`  ICD-10 favourites: ${favs.map((s) => `${s.name} (${s.favourites})`).join(', ')}`);
 
   // 4. Practitioner registry.
   log('Practitioners');
@@ -331,15 +376,24 @@ async function main() {
   }
   log(`  ${dryRun ? 'would register' : 'registered'} ${pCount}`);
 
-  // 5. Doctors' weekly schedules.
+  // 5. Weekly schedules: each weekday on its own, so a run that stopped half-way completes later.
   log('Schedules');
   const sched = await admin.get(`/v1/schedules?siteId=${site.id}`);
-  const withSessions = new Set((sched.sessions ?? []).map((x) => x.practitionerUserId));
+  const has = new Set((sched.sessions ?? []).map((x) => `${x.practitionerUserId}|${x.weekday}|${String(x.startTime).slice(0, 5)}`));
   let sCount = 0;
   for (const s of staff) {
-    if (!s.schedule || (!s.userId && !dryRun) || (s.userId && withSessions.has(s.userId))) continue;
+    if (!s.schedule || (!s.userId && !dryRun)) continue;
     for (const weekday of s.schedule.days) {
-      if (!dryRun) await admin.post('/v1/schedules/sessions', { practitionerUserId: s.userId, siteId: site.id, weekday, startTime: s.schedule.start, endTime: s.schedule.end, slotMinutes: s.schedule.slot, capacity: s.schedule.capacity, validFrom: today, note: 'Synthetic demo schedule' });
+      if (s.userId && has.has(`${s.userId}|${weekday}|${s.schedule.start}`)) continue;
+      if (!dryRun) {
+        try {
+          await admin.post('/v1/schedules/sessions', { practitionerUserId: s.userId, siteId: site.id, weekday, startTime: s.schedule.start, endTime: s.schedule.end, slotMinutes: s.schedule.slot, capacity: s.schedule.capacity, validFrom: today, note: 'Synthetic demo schedule' });
+        } catch (e) {
+          if (e.body?.code !== 'SESSION_OVERLAP') throw e;
+          log(`  ${s.name}, weekday ${weekday}: overlaps an existing session, skipped`);
+          continue;
+        }
+      }
       sCount++;
     }
   }
@@ -354,15 +408,15 @@ async function main() {
 
   // 7. Payers, their contracts, and their price lists.
   log('Payers');
-  const payerList = await admin.get('/v1/billing/payers?all=true');
-  const payerCodes = new Set((payerList.payers ?? payerList).map((x) => x.code.toLowerCase()));
-  const newPayers = PAYERS.filter((p) => !payerCodes.has(p.code.toLowerCase())).map((p) => ({ code: p.code, name: p.name, kind: p.kind, price_list: p.priceList, contact_name: p.contact, phone: `+62 21 ${rPayers.int(500, 599)} ${rPayers.int(1000, 9999)}`, email: `klaim@${p.code.toLowerCase()}.example`, address: 'Alamat fiktif untuk data demo', note: 'Synthetic payer for testing — not a real company' }));
+  const sameCode = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const payerCodes = new Set((await admin.get('/v1/billing/payers?all=true')).payers.map((x) => x.code.toLowerCase()));
+  const newPayers = PAYERS.filter((p) => !payerCodes.has(p.code.toLowerCase())).map((p) => ({ code: p.code, name: p.name, kind: p.kind, price_list: p.priceList, contact_name: p.contact, phone: `+62 000 21 ${rPayers.int(1000, 9999)}`, email: `klaim@${p.code.toLowerCase()}.example`, address: 'Alamat fiktif untuk data demo', note: 'Synthetic payer for testing — not a real company' }));
   await importFile(admin, 'payers', ['code', 'name', 'kind', 'price_list', 'contact_name', 'phone', 'email', 'address', 'note'], newPayers, dryRun);
+  const payersNow = dryRun ? [] : (await admin.get('/v1/billing/payers?all=true')).payers;
   if (!dryRun) {
-    const payers = (await admin.get('/v1/billing/payers?all=true')).payers;
     let cCount = 0;
     for (const p of PAYERS) {
-      const row = payers.find((x) => x.code === p.code);
+      const row = payersNow.find((x) => sameCode(x.code, p.code));
       if (!row) continue;
       const detail = await admin.get(`/v1/billing/payers/${row.id}`);
       if ((detail.contracts ?? []).length) continue;
@@ -372,14 +426,21 @@ async function main() {
     log(`  contracts added: ${cCount}`);
   }
 
-  // Payer price lists: every synthetic service without its own price on that list yet, priced
-  // from its self-pay price (an item without one is charged at the self-pay price anyway).
+  // Payer price lists: the synthetic services without a price on that list yet, priced from the
+  // clinic's own current self-pay price (an item without one is charged at the self-pay price anyway).
   const lists = [...new Map(PAYERS.filter((p) => p.priceList !== 'self_pay').map((p) => [p.priceList, p.factor]))];
+  const ours = new Set(SERVICES.map(([code]) => code.toLowerCase()));
   const newTariffs = [];
   for (const [list, factor] of lists) {
-    const onList = dryRun && newServices.length ? [] : await admin.get(`/v1/billing/services?all=true&priceList=${list}`);
-    const hasPrice = new Set(onList.filter((x) => x.priceMinor !== null || x.nextPrice).map((x) => x.code.toLowerCase()));
-    for (const [code, , , , price] of SERVICES) if (!hasPrice.has(code.toLowerCase())) newTariffs.push({ service_code: code, price_list: list, price: money(roundTo(price * factor, 100)) });
+    if (dryRun && newServices.length) {
+      for (const [code, , , , price] of SERVICES) newTariffs.push({ service_code: code, price_list: list, price: money(roundTo(price * factor, 100)) });
+      continue;
+    }
+    for (const x of await admin.get(`/v1/billing/services?all=true&priceList=${list}`)) {
+      if (!ours.has(x.code.toLowerCase()) || x.priceMinor !== null || x.nextPrice || x.selfPayMinor === null) continue;
+      const selfPay = x.selfPayMinor / 10 ** decimals;
+      newTariffs.push({ service_code: x.code, price_list: list, price: money(decimals ? Math.round(selfPay * factor * 10 ** decimals) / 10 ** decimals : roundTo(selfPay * factor, 100)) });
+    }
   }
   await importFile(admin, 'tariffs', ['service_code', 'price_list', 'price'], newTariffs, dryRun);
 
@@ -394,7 +455,9 @@ async function main() {
   // The API has no "list every patient": the import's own duplicate check (same name and date
   // of birth, or same phone) tells which synthetic patients a clinic already has — they are left
   // out, so a re-run adds only the missing ones.
-  const generated = makePatients(rPatients, patientCount, today);
+  const generated = makePatients(rPatients, patientCount);
+  // Who is covered by a payer is drawn per generated patient, so it does not depend on the run.
+  const enrolPlan = generated.map(() => ({ enrol: rEnrol.chance(0.3), payer: rEnrol.int(0, 999), member: rEnrol.int(10000000, 99999999), plan: rEnrol.pick(['Silver', 'Gold', 'Platinum', null]) }));
   const pColumns = Object.keys(generated[0] ?? {});
   const newPatients = [];
   for (let i = 0; i < generated.length; i += 1000) {
@@ -416,39 +479,44 @@ async function main() {
   for (let i = 0; i < newPatients.length; i += 1000) await importFile(admin, 'patients', pColumns, newPatients.slice(i, i + 1000), dryRun);
   if (!newPatients.length) log('  patients: nothing new');
 
-  // Some new patients are covered by a payer (member number on their card).
-  if (!dryRun && newPatients.length) {
-    const payers = (await admin.get('/v1/billing/payers?all=true')).payers.filter((p) => PAYERS.some((x) => x.code === p.code));
+  // Some patients are covered by a payer (member number on their card): chosen among all the
+  // synthetic patients, so an enrolment a stopped run missed is made on the next one.
+  const ourPayers = payersNow.filter((p) => PAYERS.some((x) => sameCode(x.code, p.code)));
+  const toEnrol = generated.map((p, k) => ({ p, plan: enrolPlan[k] })).filter((x) => x.plan.enrol);
+  if (dryRun) log(`  payer enrolments: up to ${toEnrol.length}`);
+  else if (ourPayers.length) {
     let eCount = 0;
-    for (const p of newPatients) {
-      if (!payers.length || !rEnrol.chance(0.3)) continue;
+    for (const { p, plan } of toEnrol) {
       const hits = await admin.get(`/v1/patients?q=${encodeURIComponent(`${p.given_name} ${p.family_name}`.trim())}&limit=50`);
       const row = hits.find((h) => patientKey({ given_name: h.givenName ?? '', family_name: h.familyName ?? '', date_of_birth: h.dateOfBirth ?? '' }) === patientKey(p));
       if (!row) continue;
-      const payer = rEnrol.pick(payers);
+      const current = await admin.get(`/v1/patients/${row.id}/payers`);
+      if ((Array.isArray(current) ? current : (current?.enrolments ?? current?.items ?? [])).length) continue;
+      const payer = ourPayers[plan.payer % ourPayers.length];
       try {
-        await admin.post(`/v1/patients/${row.id}/payers`, { payerId: payer.id, memberId: `${payer.code.split('-')[0]}${rEnrol.int(10000000, 99999999)}`, plan: rEnrol.pick(['Silver', 'Gold', 'Platinum', null]), validFrom: `${today.slice(0, 4)}-01-01`, validTo: addYears(`${today.slice(0, 4)}-12-31`, 1) });
+        await admin.post(`/v1/patients/${row.id}/payers`, { payerId: payer.id, memberId: `${payer.code.split('-')[0].toUpperCase()}${plan.member}`, plan: plan.plan, validFrom: `${today.slice(0, 4)}-01-01`, validTo: addYears(`${today.slice(0, 4)}-12-31`, 1) });
         eCount++;
       } catch (e) {
         if (e.status !== 409) throw e;
       }
     }
-    log(`  payer enrolments: ${eCount}`);
+    log(`  payer enrolments added: ${eCount}`);
   }
 
   // 10. Opening stock (optional).
   if (args['with-stock']) {
     log('Opening stock');
     // Receiving goods is pharmacy work (pharmacy.stock), not the administrator's: done as the
-    // synthetic pharmacist, with the staff password.
+    // synthetic pharmacist, with the staff password. The receipt's request id is derived from the
+    // site, so it is posted once: a re-run (even after the stock was dispensed) adds nothing.
     const pharmacist = staff.find((s) => s.profession === 'pharmacist');
     const pc = new Client(base);
     if (!dryRun) {
       try {
-        await pc.login(slug, pharmacist.email, staffPassword);
+        const res = await pc.login(slug, pharmacist.email, staffPassword);
+        if (res.mustChangePassword || res.mfaEnrollmentRequired) throw new Error('the account is not ready (temporary password or authenticator enrolment pending)');
       } catch (e) {
-        if (e.status === 401 || e.status === 403) throw new Error(`Cannot sign in as the pharmacist ${pharmacist.email} for the opening stock: give the staff password of the earlier run (UCMS_SEED_STAFF_PASSWORD or --staff-password)`);
-        throw e;
+        throw new Error(`Cannot work as the pharmacist ${pharmacist.email} for the opening stock (${e.message}): give the staff password of the earlier run (UCMS_SEED_STAFF_PASSWORD or --staff-password)`);
       }
     }
     const stock = dryRun ? { items: [] } : await pc.get(`/v1/pharmacy/stock?siteId=${site.id}`);
@@ -456,23 +524,34 @@ async function main() {
     const lines = [];
     for (const [name, , , , , , , min, price] of DRUGS) {
       const m = byName.get(name.toLowerCase());
-      if (!dryRun && (!m || Number(m.batches) > 0)) continue; // not in the catalogue, or already received once
       const qty = Math.max(Number(min) * 3, 10);
       const exp = `${Number(today.slice(0, 4)) + rStock.int(1, 3)}-${String(rStock.int(1, 12)).padStart(2, '0')}-28`;
-      lines.push({ medicationId: m?.medicationId, batchNo: `DEMO-${rStock.int(100000, 999999)}`, expiryDate: exp, quantity: String(qty), totalCostMinor: Math.round(qty * price * 0.7 * 10 ** decimals) });
+      const batchNo = `DEMO-${rStock.int(100000, 999999)}`;
+      if (!dryRun && !m) continue; // not in the catalogue
+      lines.push({ medicationId: m?.medicationId, batchNo, expiryDate: exp, quantity: String(qty), totalCostMinor: Math.round(qty * price * 0.7 * 10 ** decimals) });
     }
+    let received = 0;
     for (let i = 0; i < lines.length && !dryRun; i += 100) {
-      await pc.post('/v1/pharmacy/receipts', { requestId: randomUUID(), siteId: site.id, supplierName: 'PBF Demo Farma (fiktif)', supplierRef: `SJ-DEMO-${i / 100 + 1}`, receivedOn: today, note: 'Synthetic opening stock', lines: lines.slice(i, i + 100) });
+      const requestId = stableUuid(`ucms-seed-opening-stock|${site.id}|${i / 100}`);
+      try {
+        const res = await pc.post('/v1/pharmacy/receipts', { requestId, siteId: site.id, supplierName: 'PBF Demo Farma (fiktif)', supplierRef: `SJ-DEMO-${i / 100 + 1}`, receivedOn: today, note: 'Synthetic opening stock', lines: lines.slice(i, i + 100) });
+        if (Date.parse(res.createdAt) < runStart) log(`  receipt ${res.number} was already there (earlier run)`);
+        else received += Math.min(100, lines.length - i);
+      } catch (e) {
+        // The same request id with other content (another day, a longer drug list): received before.
+        if (e.body?.code !== 'REQUEST_ID_REUSED') throw e;
+        log(`  receipt SJ-DEMO-${i / 100 + 1} was already received by an earlier run`);
+      }
     }
     if (!dryRun) await pc.post('/v1/auth/logout', {}).catch(() => {});
-    log(`  ${dryRun ? 'would receive' : 'received'} ${lines.length} item(s)`);
+    log(`  ${dryRun ? 'would receive' : 'received'} ${dryRun ? lines.length : received} item(s)`);
   }
 
   await admin.post('/v1/auth/logout', {}).catch(() => {});
 
   log('\nDone.');
   if (created.length && !dryRun) {
-    log(`\nNew staff accounts (sign-in code "${slug}"), password: ${staffPasswordGenerated ? staffPassword : '(the one you gave)'}`);
+    log(`\nNew staff accounts (sign-in code "${slug}"), password: ${staffPasswordGiven ? '(the one you gave)' : staffPassword}`);
     for (const s of created) log(`  ${s.role.padEnd(13)} ${s.email.padEnd(40)} ${s.name}`);
   }
 }
