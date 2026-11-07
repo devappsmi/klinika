@@ -21,7 +21,7 @@
  * Node 22+, no dependencies. Usage: see --help.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { DRUGS, FAVOURITE_DIAGNOSES, PAYERS, SERVICES, STAFF, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
+import { DRUGS, FAVOURITE_DIAGNOSES, PAYERS, SERVICES, STAFF, applyPatientRules, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
 
 const HELP = `Seed a clinic with synthetic master data (development / demo servers only).
 
@@ -254,7 +254,6 @@ async function main() {
   const rEnrol = rng(seed + 3);
   const rStock = rng(seed + 4);
 
-  const runStart = Date.now() - 5_000; // a replayed receipt was made before this (some clock slack)
   log(`UCMS synthetic master data → ${base}${dryRun ? '  (dry run: no clinic data is changed)' : ''}`);
   const admin = new Client(base);
 
@@ -389,8 +388,12 @@ async function main() {
         try {
           await admin.post('/v1/schedules/sessions', { practitionerUserId: s.userId, siteId: site.id, weekday, startTime: s.schedule.start, endTime: s.schedule.end, slotMinutes: s.schedule.slot, capacity: s.schedule.capacity, validFrom: today, note: 'Synthetic demo schedule' });
         } catch (e) {
-          if (e.body?.code !== 'SESSION_OVERLAP') throw e;
-          log(`  ${s.name}, weekday ${weekday}: overlaps an existing session, skipped`);
+          if (e.body?.code === 'SESSION_OVERLAP') log(`  ${s.name}, weekday ${weekday}: overlaps an existing session, skipped`);
+          // An account made by an earlier version (e.g. the midwife with the nurse role) cannot sign encounters.
+          else if (e.body?.code === 'PRACTITIONER_INVALID') {
+            log(`  ${s.name}: cannot sign encounters with the current role, no schedule (give the role Doctor under Settings → Users)`);
+            break;
+          } else throw e;
           continue;
         }
       }
@@ -455,7 +458,11 @@ async function main() {
   // The API has no "list every patient": the import's own duplicate check (same name and date
   // of birth, or same phone) tells which synthetic patients a clinic already has — they are left
   // out, so a re-run adds only the missing ones.
-  const generated = makePatients(rPatients, patientCount);
+  const patientRules = await admin.get('/v1/patients/rules');
+  const generated = applyPatientRules(makePatients(rPatients, patientCount), patientRules);
+  const unsupported = (patientRules.requiredFields ?? []).filter((f) => !['given_name', 'family_name', 'date_of_birth', 'sex', 'phone', 'address', 'identifier'].includes(f));
+  if (unsupported.length) log(`  note: the clinic also requires ${unsupported.join(', ')}; the import will say if a row lacks it`);
+  if (generated[0]?.identity_incomplete === 'yes') log('  note: the clinic requires an identifier; no synthetic ID is invented, so the patients are marked "identity incomplete"');
   // Who is covered by a payer is drawn per generated patient, so it does not depend on the run.
   const enrolPlan = generated.map(() => ({ enrol: rEnrol.chance(0.3), payer: rEnrol.int(0, 999), member: rEnrol.int(10000000, 99999999), plan: rEnrol.pick(['Silver', 'Gold', 'Platinum', null]) }));
   const pColumns = Object.keys(generated[0] ?? {});
@@ -531,12 +538,17 @@ async function main() {
       lines.push({ medicationId: m?.medicationId, batchNo, expiryDate: exp, quantity: String(qty), totalCostMinor: Math.round(qty * price * 0.7 * 10 ** decimals) });
     }
     let received = 0;
+    const earlier = dryRun ? [] : await pc.get(`/v1/pharmacy/receipts?siteId=${site.id}&limit=200`);
     for (let i = 0; i < lines.length && !dryRun; i += 100) {
       const requestId = stableUuid(`ucms-seed-opening-stock|${site.id}|${i / 100}`);
+      const prior = earlier.find((x) => x.requestId === requestId);
+      if (prior) {
+        log(`  receipt ${prior.number} was already received by an earlier run`);
+        continue;
+      }
       try {
-        const res = await pc.post('/v1/pharmacy/receipts', { requestId, siteId: site.id, supplierName: 'PBF Demo Farma (fiktif)', supplierRef: `SJ-DEMO-${i / 100 + 1}`, receivedOn: today, note: 'Synthetic opening stock', lines: lines.slice(i, i + 100) });
-        if (Date.parse(res.createdAt) < runStart) log(`  receipt ${res.number} was already there (earlier run)`);
-        else received += Math.min(100, lines.length - i);
+        await pc.post('/v1/pharmacy/receipts', { requestId, siteId: site.id, supplierName: 'PBF Demo Farma (fiktif)', supplierRef: `SJ-DEMO-${i / 100 + 1}`, receivedOn: today, note: 'Synthetic opening stock', lines: lines.slice(i, i + 100) });
+        received += Math.min(100, lines.length - i);
       } catch (e) {
         // The same request id with other content (another day, a longer drug list): received before.
         if (e.body?.code !== 'REQUEST_ID_REUSED') throw e;
