@@ -537,7 +537,8 @@
     "steps": {
       "account": {
         "title": "Your account",
-        "subtitle": "Secured with two-factor authentication, terms accepted."
+        "subtitle": "Secured with two-factor authentication, terms accepted.",
+        "subtitleNoMfa": "Terms accepted."
       },
       "profile": {
         "title": "Clinic profile",
