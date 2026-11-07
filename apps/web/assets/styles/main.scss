@@ -76,11 +76,21 @@ html {
 .ucms-topbar {
   box-shadow: var(--ucms-bar-shadow) !important;
 }
+.ucms-topsearch {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 420px;
+}
 .ucms-nav {
   .v-list-item {
     min-height: 42px;
     margin-bottom: 2px;
     border-radius: 10px;
+    // Vuetify draws focus with the overlay, which the active pill switches off: draw it here.
+    &:focus-visible {
+      outline: 2px solid rgb(var(--v-theme-primary));
+      outline-offset: 2px;
+    }
   }
   .v-list-item--active {
     background: rgb(var(--v-theme-primary));
@@ -96,7 +106,9 @@ html {
   .v-list-item-title {
     font-size: 0.95rem;
   }
-  .v-list-item__spacer {
+  // Tighter icon gap in the full sidebar only: in the rail the title is hidden by clipping,
+  // and a narrower gap would let its first letters show beside the icon.
+  &:not(.v-navigation-drawer--rail) .v-list-item__spacer {
     width: 14px;
   }
   .v-list-subheader {

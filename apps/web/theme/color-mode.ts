@@ -1,32 +1,26 @@
 /**
- * Light / dark choice. Pure so it can be tested without a browser: the plugin and the
- * switch pass in what they read from storage and from the system setting.
+ * Light / dark choice. Pure so it can be tested without a browser.
+ *
+ * Light is the default and the system setting is deliberately NOT followed: dark mode is
+ * opt-in from the top bar, so nobody lands in it by accident on a screen nobody has checked
+ * in dark. Following the system again is a one-line change in `resolveColorMode`.
  */
 export type ColorMode = 'light' | 'dark';
 
 export const COLOR_MODE_KEY = 'ucms-theme';
 
-/** A stored choice wins; with none (first visit, storage blocked) the system setting decides. */
-export function resolveColorMode(stored: string | null | undefined, prefersDark: boolean): ColorMode {
-  if (stored === 'light' || stored === 'dark') return stored;
-  return prefersDark ? 'dark' : 'light';
+/** Only an explicit stored choice of dark gives dark; anything else (nothing, garbage) is light. */
+export function resolveColorMode(stored: string | null | undefined): ColorMode {
+  return stored === 'dark' ? 'dark' : 'light';
 }
 
-/** Reads the browser; every access is guarded (private windows and blocked storage throw). */
+/** Reads the browser; the access is guarded (private windows and blocked storage throw). */
 export function initialColorMode(): ColorMode {
-  let stored: string | null = null;
   try {
-    stored = localStorage.getItem(COLOR_MODE_KEY);
+    return resolveColorMode(localStorage.getItem(COLOR_MODE_KEY));
   } catch {
-    /* storage unavailable: fall through to the system setting */
+    return 'light';
   }
-  let prefersDark = false;
-  try {
-    prefersDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-  } catch {
-    /* no matchMedia */
-  }
-  return resolveColorMode(stored, prefersDark);
 }
 
 export function storeColorMode(mode: ColorMode): void {

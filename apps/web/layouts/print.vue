@@ -22,7 +22,7 @@ const print = () => window.print();
   background: rgb(var(--v-theme-background));
   min-height: 100vh;
 }
-.print-bg .sheet {
+.sheet {
   background: #fff;
   color: #111;
   max-width: 210mm;

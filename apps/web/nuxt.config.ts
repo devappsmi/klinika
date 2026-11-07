@@ -66,7 +66,7 @@ export default defineNuxtConfig({
     manifest: {
       name: 'UCMS',
       short_name: 'UCMS',
-      theme_color: '#5f4afe',
+      theme_color: '#5842f2',
       background_color: '#f4f4f7',
       display: 'standalone',
       icons: [],

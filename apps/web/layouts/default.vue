@@ -32,6 +32,7 @@ const canSearchPatients = computed(() => auth.can('patients.read') || auth.can('
 async function searchPatients() {
   const q = search.value.trim();
   await navigateTo({ path: '/patients', query: q ? { q } : {} });
+  search.value = ''; // the register has its own box now; two boxes with the same text drift apart
 }
 
 const nav = computed(() =>
@@ -151,7 +152,7 @@ async function markRead(id: string) {
     <ThemeToggle />
     <VMenu>
       <template #activator="{ props }">
-        <VBtn v-bind="props" variant="text" prepend-icon="mdi-account-circle" class="px-2 px-sm-3">
+        <VBtn v-bind="props" variant="text" prepend-icon="mdi-account-circle" class="px-2 px-sm-3" :aria-label="auth.me.value?.displayName">
           <span class="d-none d-sm-inline">{{ auth.me.value?.displayName }}</span>
         </VBtn>
       </template>

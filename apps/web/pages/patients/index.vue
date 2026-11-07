@@ -32,12 +32,22 @@ async function run() {
     if (mine === seq) loading.value = false;
   }
 }
+// The URL follows this page's own box (replace, so Back is not flooded), and the box follows
+// the URL when the top-bar search lands here with ?q=…. `written` is what this page last put
+// in the address: a route change equal to it is our own echo and must not overwrite newer typing.
+let written: string | undefined;
 watch(q, () => {
   clearTimeout(timer);
-  timer = setTimeout(run, 300);
+  timer = setTimeout(() => {
+    void run();
+    written = q.value;
+    void navigateTo({ path: route.path, query: q.value ? { q: q.value } : {} }, { replace: true });
+  }, 300);
 });
-// The top-bar search lands here with ?q=…: follow it when this page is already open.
-watch(() => route.query.q, (v) => { q.value = typeof v === 'string' ? v : ''; });
+watch(() => route.query.q, (v) => {
+  const next = typeof v === 'string' ? v : '';
+  if (next !== written) q.value = next;
+});
 onMounted(run);
 
 const headers = computed(() => [

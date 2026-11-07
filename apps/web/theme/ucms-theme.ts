@@ -9,17 +9,19 @@ import type { ThemeDefinition } from 'vuetify';
  * them by name and they must not depend on the component library (ADR-002 §5). Only the
  * patient band follows the brand (an indigo tint); the others keep their meaning.
  *
- * Contrast of the brand pairs (primary / on-primary, text on surface) is asserted in
- * test/theme-contrast.spec.ts, so a palette change cannot silently drop below 4.5:1.
+ * test/theme-contrast.spec.ts asserts WCAG AA (4.5:1) for: the brand and status colours as
+ * text on cards, the page and their own tonal fill (Vuetify's 12 % tint); brand colour on the
+ * patient band; every clinical token as text on a card; allergy and alert tokens on their own
+ * warning surface. A palette change cannot silently drop below that.
  */
 const clinical = {
   // Clinical semantics — not status colours. See UCMS Theme Spec.
   'clinical-allergy': '#B3261E',
   'clinical-allergy-surface': '#FDECEA',
-  'clinical-alert': '#C77700',
+  'clinical-alert': '#9A5B00',
   'clinical-alert-surface': '#FFF4E0',
   'clinical-vital-normal': '#2E7D32',
-  'clinical-vital-abnormal': '#D84315',
+  'clinical-vital-abnormal': '#C23C10',
   'clinical-draft': '#6D6F7A',
   'clinical-signed': '#1B5E20',
   'clinical-amended': '#5E35B1',
@@ -41,7 +43,7 @@ const clinicalDark = {
   'clinical-draft': '#A3A5B0',
   'clinical-signed': '#81C784',
   'clinical-amended': '#B39DDB',
-  'clinical-patient-band': '#2A2748',
+  'clinical-patient-band': '#23213F',
   'clinical-queue-waiting': '#4FC3F7',
   'clinical-queue-inservice': '#4DB6AC',
 };
@@ -49,11 +51,12 @@ const clinicalDark = {
 export const ucmsLight: ThemeDefinition = {
   dark: false,
   colors: {
-    primary: '#5F4AFE',
+    // Reference indigo is #5F4AFE; this is a hair deeper so it also passes AA on a tonal tint of the page.
+    primary: '#5842F2',
     'on-primary': '#FFFFFF',
     secondary: '#5A5965',
-    success: '#1B7F46',
-    info: '#0277BD',
+    success: '#157038',
+    info: '#02689F',
     warning: '#C77700',
     error: '#B3261E',
     background: '#F4F4F7',
@@ -73,7 +76,7 @@ export const ucmsLight: ThemeDefinition = {
 export const ucmsDark: ThemeDefinition = {
   dark: true,
   colors: {
-    primary: '#8B7BFF',
+    primary: '#9A8CFF',
     'on-primary': '#14123A',
     secondary: '#A9A8B6',
     success: '#4CC884',
