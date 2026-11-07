@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; di Node 22 lokal 1406 hijau dan 4 uji format IDR/CLDR gagal karena data ICU Node 22, bukan karena MFA — di Node 26 belum dijalankan ulang) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **104/104** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **130/130** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -13,6 +13,72 @@
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
 
 ---
+
+## 0m. `main` jadi branch utama; server selalu mengikuti `main` — 7 Nov
+
+**Keputusan PO (Firman, 7 Nov):** "jadikan branch main jadi branch utama dan selalu pull dari branch main".
+
+Latar: PR UI (0l) dibuat bertumpuk di atas branch PR lama yang sudah ter-merge, lalu ter-merge *ke branch itu* dan tidak pernah sampai ke `main`; VPS yang mengikuti `main` tetap menampilkan UI lama. Itu kesalahan saya (basis PR tidak dicek ulang).
+
+Keputusan yang saya ambil dan bisa diubah:
+- Branch utama GitHub sudah `main` (dicek); tidak ada yang diubah di setelan repo.
+- Aturan kerja ditulis di `CLAUDE.md` §9: semua PR menuju `main`, mulai dari `main` terbaru, tidak menumpuk PR di branch fitur, branch yang sudah ter-merge tidak dipakai lagi, dan merge ke `main` menunggu Firman.
+- `deploy/vps/update.sh`: satu perintah untuk server (pindah ke `main`, `git pull --ff-only`, `deploy.sh`); menolak bila bukan checkout git atau `main` lokal menyimpang.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Skrip** | `deploy/vps/update.sh`; diuji pada repo sementara: dari branch fitur pindah ke `main`, flag diteruskan ke `deploy.sh`, `main` lokal yang menyimpang ditolak, folder non-git diberi pesan jelas |
+| **Dokumen** | `CLAUDE.md` §3, §7, §9; Runbook §8; `deploy/vps/README.md` (Updating) |
+
+### Belum termasuk
+- Proteksi branch di GitHub (wajib PR sebelum masuk `main`, hapus otomatis branch setelah merge) adalah setelan pemilik repo: Settings → Branches / General; belum diaktifkan.
+- `update.sh` belum dicoba di VPS sungguhan (hanya pada repo sementara).
+
+## 0l. Tampilan baru bergaya Conca di aplikasi web — 7 Nov
+
+**Keputusan PO (Firman, 7 Nov):** tampilan UI mengikuti gaya referensi "Conca" (template admin Bootstrap); mockup HTML ditinjau dahulu (`docs/design/ucms-conca-mockup.html`, PR 2), lalu "ok untuk diterapkan sekarang". Semua bagian gaya diikuti: warna/font/kartu, sidebar bergrup + topbar, gaya form, mode gelap. Perubahan UI berada di branch dan PR terpisah dari MFA.
+
+Keputusan yang saya ambil dan bisa diubah:
+- Conca adalah template berbayar: tampilannya **dibuat ulang dari nol** di Vuetify (token warna, CSS, ikon sendiri); tidak ada kode atau aset template di repo.
+- Susunan layar Encounter (OD-21, Patient Shell + gerbang alergi) **tidak diubah**; hanya warna dan font yang ikut tema. Rail yang melipat saat pasien dibuka tetap bekerja.
+- Menu dikelompokkan: tanpa label (Home, Setup), *Front desk*, *Clinic*, *Settings*. Pengelompokan ini saya tentukan; mudah diubah di `layouts/default.vue`.
+- Kolom pencarian pasien di topbar menyerahkan teks ke `/patients?q=`; halaman daftar pasien yang sudah terbuka mengikuti perubahan `q`.
+- Font Inter **dibundel** (`@fontsource-variable/inter`), bukan dimuat dari CDN, supaya jaringan klinik tidak perlu akses font eksternal dan PWA tetap bisa offline.
+- Select, textarea, autocomplete, dan combobox kini memakai gaya field yang sama dengan text field (dulu varian *filled* bawaan Vuetify).
+- Tombol tidak lagi memakai bayangan (`elevation 0`); kartu memakai bayangan tipis (terang) atau tanpa bayangan (gelap).
+- **Mode gelap kini bisa dipakai** (tombol di topbar, tersimpan per browser). Bawaannya **terang** dan pengaturan sistem **tidak** diikuti, supaya tidak ada yang masuk ke mode gelap tanpa sengaja di layar yang belum dicek dalam gelap; mengikuti sistem lagi cukup mengubah satu fungsi (`resolveColorMode`). Token warna klinis diberi nilai gelap sendiri karena nilai lama tidak terbaca di latar gelap (merah alergi ±2,3:1). Lembar cetak tetap terang.
+- Nilai warna sedikit digeser dari referensi supaya lolos AA: indigo terang `#5842F2` (referensi `#5F4AFE`), indigo gelap `#9A8CFF`, success terang, info terang, serta amber dan abnormal klinis terang dibuat sedikit lebih gelap (amber lama hanya 3,5:1; teks putih pada chip amber kini terbaca).
+- OD-20 (Sneat disisipkan nanti) tidak dikerjakan; tema ini dibuat langsung di Vuetify. **Perlu keputusan PO:** apakah rencana Sneat masih berlaku.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Tema** | `theme/ucms-theme.ts` (indigo, abu muda, nilai gelap untuk 12 token klinis), `theme/color-mode.ts` (pilihan terang/gelap, murni dan teruji), `assets/styles/` (kartu 16 px, balok aksen judul kartu, field lembut, gaya menu), `plugins/vuetify.ts` (default komponen) |
+| **Shell** | `layouts/default.vue` (sidebar bergrup, pil halaman aktif berdasarkan awalan path terpanjang, rail, drawer di layar sempit, topbar 60 px + pencarian pasien), `components/BrandMark.vue`, `components/ThemeToggle.vue`, `composables/useColorMode.ts`; layout auth, platform, dan cetak mengikuti |
+| **i18n** | Kunci baru `nav.groups.*`, `nav.main`, `nav.toggle`, `nav.searchPlaceholder`, `notifications.title`, `theme.*`; `pseudo.json` dibangkitkan ulang |
+| **Uji** | `test/theme-contrast.spec.ts` (24 uji): kontras AA untuk teks merek/status di atas kartu, halaman, dan isi *tonal* sendiri; merek di atas band pasien; semua token klinis sebagai teks; token alergi dan amber di atas permukaan peringatannya; serta logika pilihan mode warna |
+
+### Cek browser
+Layar utama (login, daftar klinik, setup, pasien, detail pasien, antrean, janji temu, kasir, laporan, pengguna, peran, akun, login platform) di mode terang dan gelap pada 1440 px, 1024 px, dan 390 px: tanpa error konsol dan tanpa overflow horizontal. Pseudo-locale pada 1024 px tanpa overflow. Tombol tema bertahan setelah muat ulang; mode gelap sistem dihormati pada kunjungan pertama. Pencarian dari topbar diuji dari halaman lain dan dari halaman daftar pasien (termasuk mengulang pencarian yang sama setelah kotak di halaman diubah, dan mengetik cepat).
+
+### Review independen
+Subagent baru (tanpa kesimpulan saya) mereview commit penerapan: 8 temuan, semuanya diperiksa ulang dan dikerjakan.
+1. **Cetak A4 rusak** (benar, terkonfirmasi): perubahan spesifisitas `.print-bg .sheet` membuat aturan `@media print .sheet` kalah, jadi margin 16 mm dan lebar 210 mm ikut tercetak. Diperbaiki dengan `.sheet` biasa (CSS Vuetify berada dalam *layer*, jadi aturan kita tetap menang). Dibuktikan dengan emulasi media cetak: A4 mengikuti aturan cetak, A5 148 mm, 80 mm tetap.
+2. **Pencarian topbar bisa tak berefek** (benar): URL tidak mengikuti kotak di halaman pasien. Kini URL mengikuti kotak (dalam debounce yang sama, `replace`), ada penjaga agar gema URL tidak menimpa ketikan, dan kotak topbar dikosongkan setelah menyerahkan teks.
+3. **Tombol akun tanpa nama di bawah 600 px** (benar): ditambah `aria-label`.
+4. **Fokus keyboard tak terlihat di pil menu aktif** (benar): ditambah cincin fokus 2 px; dibuktikan dengan menavigasi ke item aktif lewat panah.
+5. **Tombol tema memakai label berubah dan `aria-pressed` sekaligus** (benar): `aria-pressed` dihapus; label menyebut aksi.
+6. **Uji kontras kurang lengkap** (benar, dan ada nilai di bawah 4,5:1): primer gelap di atas band pasien 4,30; primer gelap dan success terang di atas isi *tonal*; amber klinis terang 3,46. Token disesuaikan dan uji diperluas (lihat keputusan warna di atas).
+7. **Kolom pencarian topbar tanpa CSS** (benar): ditambah lebar fleksibel dengan batas 420 px.
+8. **Gelap mengikuti sistem** (setuju): bawaan dijadikan terang (lihat keputusan di atas).
+Cacat tambahan yang saya temukan sendiri saat memverifikasi perbaikan: jarak ikon yang lebih rapat membuat huruf judul menu mengintip di rail; dibatasi hanya untuk sidebar penuh.
+
+### Belum termasuk
+- Safari/Firefox, pembaca layar, dan cetak sungguhan belum dicek; layar cetak diuji lewat halaman uji sementara (lembar putih di mode gelap).
+- Layar dengan data banyak (laporan berisi angka, faktur, resep) hanya dilihat dalam keadaan kosong atau data contoh.
+- Suite API tidak dijalankan ulang: tidak ada perubahan API dalam commit ini.
+- Susunan baris "Clinic ID" di halaman setup pada 390 px sempit (sudah demikian sebelum perubahan ini).
 
 ## 0k. Verifikasi dua langkah (MFA) dimatikan di server development — 4 Nov
 
@@ -598,7 +664,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 104/104
+pnpm --filter @ucms/web test       # harus 130/130
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```

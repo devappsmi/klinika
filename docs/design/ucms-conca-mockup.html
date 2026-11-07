@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UCMS UI mockup: New patient</title>
+<meta name="description" content="Design mockup of the UCMS shell and form styling (sidebar, top bar, cards, inputs) in light and dark mode. Static page: nothing is saved.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/* ------------------------------------------------------------------
+   Tokens. Light is the default; dark is chosen with the top-bar switch
+   (or the system setting on first visit). Every colour is used through
+   these names so a theme change touches one block.
+------------------------------------------------------------------- */
+:root {
+  --primary: #5f4afe;
+  --primary-strong: #4a36e6;
+  --primary-soft: #efedff;
+  --on-primary: #ffffff;
+
+  --page: #f4f4f7;
+  --surface: #ffffff;
+  --ink: #191822;
+  --body: #57575a;
+  --muted: #6c6c76;
+  --line: #ededf0;
+
+  --field: #f6f6f9;
+  --field-line: #e6e6ec;
+  --placeholder: #7f7f89;
+
+  --danger: #c70000;
+  --danger-soft: #fdecec;
+  --success: #1b7f46;
+  --success-soft: #e5f5ec;
+  --warning: #b45f00;
+
+  --bar: #ffb997;
+  --bar-danger: #e5484d;
+
+  --sidebar: #ffffff;
+  --sidebar-ink: #3d3c46;
+  --sidebar-label: #6e6e7a;
+  --sidebar-hover: #f4f4f7;
+  --shadow-bar: 0 1px 2px rgba(25, 24, 34, 0.1);
+  --shadow-card: 0 1px 2px rgba(25, 24, 34, 0.05);
+
+  --radius-card: 16px;
+  --radius-field: 8px;
+  --sidebar-w: 275px;
+  --sidebar-w-collapsed: 80px;
+  --topbar-h: 60px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --primary: #8b7bff;
+  --primary-strong: #a396ff;
+  --primary-soft: #2a2748;
+  --on-primary: #14123a;
+
+  --page: #161618;
+  --surface: #1f1f21;
+  --ink: #f1f1f4;
+  --body: #bdbdc1;
+  --muted: #9a9aa4;
+  --line: rgba(255, 255, 255, 0.09);
+
+  --field: #161618;
+  --field-line: rgba(255, 255, 255, 0.14);
+  --placeholder: #7c7c86;
+
+  --danger: #ff6b6b;
+  --danger-soft: #3a1f21;
+  --success: #4cc884;
+  --success-soft: #1b2f25;
+  --warning: #f5a340;
+
+  --bar: #e8946a;
+  --bar-danger: #ff6b6b;
+
+  --sidebar: #1f1f21;
+  --sidebar-ink: #d6d6dc;
+  --sidebar-label: #8d8d98;
+  --sidebar-hover: #29292b;
+  --shadow-bar: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-card: none;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--body);
+  font: 400 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[hidden] { display: none !important; }
+h1, h2, h3, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+
+.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 16px; height: 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ------------------------------------------------------------------
+   Shell: sidebar + top bar + content
+------------------------------------------------------------------- */
+.app { min-height: 100vh; }
+
+.sidebar {
+  position: fixed; inset: 0 auto 0 0;
+  width: var(--sidebar-w);
+  display: flex; flex-direction: column;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  z-index: 30;
+  transition: width 0.2s ease, transform 0.2s ease;
+}
+.brand {
+  height: var(--topbar-h);
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 20px; font-weight: 600; letter-spacing: -0.01em;
+  flex: none;
+}
+.brand-mark {
+  width: 32px; height: 32px; border-radius: 9px;
+  display: grid; place-items: center;
+  background: var(--primary); color: var(--on-primary);
+  flex: none;
+}
+.sidebar-scroll { flex: 1; overflow-y: auto; padding: 12px 15px 16px; }
+
+.nav-label {
+  padding: 18px 15px 6px;
+  color: var(--sidebar-label);
+  font-size: 12px; font-weight: 500; letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.nav-item {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 42px;
+  padding: 0 12px;
+  border: 0; border-radius: 10px;
+  background: transparent;
+  color: var(--sidebar-ink);
+  font-size: 14px; font-weight: 450; text-align: left;
+  white-space: nowrap;
+}
+.nav-item:hover { background: var(--sidebar-hover); }
+.nav-item[aria-current="page"], .nav-item.is-open { background: var(--sidebar-hover); color: var(--ink); }
+.nav-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.nav-caret { transition: transform 0.2s ease; color: var(--sidebar-label); }
+.nav-item[aria-expanded="true"] .nav-caret { transform: rotate(90deg); }
+
+.badge {
+  min-width: 22px; height: 22px; padding: 0 7px;
+  display: inline-grid; place-items: center;
+  border-radius: 999px;
+  font-size: 12px; font-weight: 600; line-height: 1;
+  color: #fff; background: var(--primary);
+}
+.badge-success { background: #1b7f46; }
+.badge-danger { background: #c70000; }
+
+.submenu { padding: 4px 0 4px 20px; }
+.submenu a {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 38px; padding: 0 12px;
+  border-radius: 8px;
+  color: var(--sidebar-ink); font-size: 14px;
+}
+.submenu a::before {
+  content: ""; width: 6px; height: 6px; flex: none;
+  border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.55;
+}
+.submenu a:hover { background: var(--sidebar-hover); }
+.submenu a[aria-current="page"] {
+  background: var(--primary); color: var(--on-primary); font-weight: 500;
+  box-shadow: 0 1px 2px rgba(36, 17, 184, 0.25);
+}
+.submenu a[aria-current="page"]::before { opacity: 1; }
+
+.sidebar-foot {
+  flex: none;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+.avatar {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: grid; place-items: center; flex: none;
+  background: var(--primary-soft); color: var(--primary);
+  font-size: 13px; font-weight: 600;
+}
+.who { flex: 1; min-width: 0; line-height: 1.3; }
+.who strong { display: block; color: var(--ink); font-size: 14px; font-weight: 500; }
+.who span { color: var(--muted); font-size: 13px; }
+
+.topbar {
+  position: fixed; top: 0; right: 0; left: var(--sidebar-w);
+  height: var(--topbar-h);
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 24px 0 16px;
+  background: var(--sidebar);
+  box-shadow: var(--shadow-bar);
+  z-index: 20;
+  transition: left 0.2s ease;
+}
+.icon-btn {
+  position: relative;
+  width: 40px; height: 40px; flex: none;
+  display: grid; place-items: center;
+  border: 0; border-radius: 10px; background: transparent;
+  color: var(--sidebar-ink);
+}
+.icon-btn:hover { background: var(--sidebar-hover); }
+.icon-btn .badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+
+.search { position: relative; flex: 0 1 340px; }
+.search .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.search .input { padding-left: 42px; }
+.top-spacer { flex: 1; }
+.lang {
+  height: 32px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid var(--field-line); background: transparent;
+  color: var(--sidebar-ink); font-size: 13px; font-weight: 500;
+}
+
+.main {
+  margin-left: var(--sidebar-w);
+  padding: calc(var(--topbar-h) + 32px) 32px 48px;
+  transition: margin-left 0.2s ease;
+}
+
+/* collapsed rail (desktop) */
+.app.is-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
+.app.is-collapsed .topbar { left: var(--sidebar-w-collapsed); }
+.app.is-collapsed .main { margin-left: var(--sidebar-w-collapsed); }
+.app.is-collapsed .nav-text, .app.is-collapsed .nav-caret, .app.is-collapsed .badge,
+.app.is-collapsed .brand-name, .app.is-collapsed .who, .app.is-collapsed .foot-ic,
+.app.is-collapsed .submenu { display: none; }
+.app.is-collapsed .nav-label { font-size: 0; padding: 12px 0 4px; border-top: 1px solid var(--line); margin: 8px 8px 0; }
+.app.is-collapsed .nav-label:first-child { border-top: 0; }
+.app.is-collapsed .nav-item { justify-content: center; padding: 0; }
+.app.is-collapsed .brand { padding: 0; justify-content: center; }
+.app.is-collapsed .sidebar-foot { justify-content: center; padding: 12px 0; }
+
+/* ------------------------------------------------------------------
+   Page header
+------------------------------------------------------------------- */
+.page-head { margin-bottom: 28px; }
+.page-head h1 { color: var(--ink); font-size: 28px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; color: var(--muted); font-size: 14px; }
+.crumbs a:hover { color: var(--ink); }
+.crumbs .ic { width: 14px; height: 14px; }
+.crumbs [aria-current] { color: var(--primary); font-weight: 500; }
+
+/* ------------------------------------------------------------------
+   Cards: two independent columns, like a masonry layout
+------------------------------------------------------------------- */
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+
+.card { order: var(--o, 0); background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.card-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.card-head::before {
+  content: ""; width: 10px; height: 26px; flex: none;
+  border-radius: 3px; background: var(--bar);
+}
+.card-head.is-safety::before { background: var(--bar-danger); }
+.card-title { flex: 1; color: var(--ink); font-size: 18px; font-weight: 500; letter-spacing: -0.005em; }
+.card-body { padding: 20px; }
+.card-note { margin-bottom: 20px; color: var(--muted); font-size: 13px; }
+
+/* ------------------------------------------------------------------
+   Form controls
+------------------------------------------------------------------- */
+.field { margin-bottom: 20px; }
+.field:last-child { margin-bottom: 0; }
+.row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.row > .field { margin-bottom: 20px; }
+.row:last-child > .field { margin-bottom: 0; }
+
+.label, legend.label {
+  display: block; margin: 0 0 8px; padding: 0;
+  color: var(--ink); font-size: 14px; font-weight: 500;
+}
+.req { color: var(--danger); }
+
+.input, .select, .textarea {
+  display: block; width: 100%; height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--field-line); border-radius: var(--radius-field);
+  background: var(--field); color: var(--ink);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.textarea { height: auto; min-height: 112px; padding: 12px 14px; resize: vertical; }
+.input::placeholder, .textarea::placeholder { color: var(--placeholder); opacity: 1; }
+.input:hover, .select:hover, .textarea:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--field-line)); }
+.input:focus, .select:focus, .textarea:focus { outline: 0; border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
+.input[readonly] { color: var(--muted); cursor: default; }
+.input[readonly]:hover { border-color: var(--field-line); }
+.is-invalid { border-color: var(--danger); }
+.is-invalid:focus { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent); }
+
+.hint { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.error { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; color: var(--danger); font-size: 12px; }
+.error .ic { width: 14px; height: 14px; margin-top: 1px; }
+
+.control { position: relative; }
+.control > .ic { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.control.has-icon .input { padding-left: 42px; }
+.control.has-action .input { padding-right: 48px; }
+.control .action {
+  position: absolute; top: 4px; right: 4px;
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+}
+.control .action:hover { background: var(--sidebar-hover); color: var(--ink); }
+
+.select { appearance: none; -webkit-appearance: none; padding-right: 42px; }
+.select-wrap { position: relative; }
+.select-wrap > .ic { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+
+/* floating label: label sits inside the field and rises once there is a value */
+.float { position: relative; }
+.float .input, .float .select { height: 56px; padding-top: 22px; padding-bottom: 4px; }
+.float label {
+  position: absolute; left: 15px; top: 17px;
+  color: var(--muted); font-size: 14px; pointer-events: none;
+  transform-origin: left top;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.float .input:focus + label,
+.float .input:not(:placeholder-shown) + label,
+.float .select + label { transform: translateY(-9px) scale(0.8); }
+.float .input:focus + label, .float .select:focus + label { color: var(--primary); }
+.float .input::placeholder { color: transparent; }
+
+/* segmented radios */
+.segment { position: relative; display: flex; gap: 8px; }
+.segment input { position: absolute; opacity: 0; pointer-events: none; }
+.segment label {
+  flex: 1; height: 44px; display: grid; place-items: center;
+  border: 1px solid var(--field-line); border-radius: var(--radius-field);
+  background: var(--field); color: var(--body); font-weight: 450; cursor: pointer;
+}
+.segment label:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--field-line)); }
+.segment input:checked + label { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 500; }
+.segment input:focus-visible + label { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* checkbox + switch */
+.check { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--primary); }
+.check strong { display: block; color: var(--ink); font-weight: 500; }
+.check span span { display: block; color: var(--muted); font-size: 13px; }
+.switch { position: relative; display: flex; align-items: center; gap: 12px; justify-content: space-between; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; }
+.switch .track {
+  position: relative; width: 44px; height: 24px; flex: none; border-radius: 999px;
+  background: var(--field-line); transition: background-color 0.15s ease;
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s ease;
+}
+.switch input:checked + .track { background: var(--primary); }
+.switch input:checked + .track::after { transform: translateX(20px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--primary); outline-offset: 2px; }
+.switch strong { display: block; color: var(--ink); font-weight: 500; }
+.switch .sub { display: block; color: var(--muted); font-size: 13px; }
+
+/* chips */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 6px 0 12px; border-radius: 999px;
+  background: var(--danger-soft); color: var(--danger); font-weight: 500;
+}
+.chip button { width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: inherit; }
+.chip button:hover { background: color-mix(in srgb, var(--danger) 16%, transparent); }
+.chip .ic { width: 14px; height: 14px; }
+
+/* duplicate matches */
+.matches { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.match { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.match + .match { border-top: 1px solid var(--line); }
+.match .avatar { width: 36px; height: 36px; font-size: 12px; }
+.match-main { flex: 1; min-width: 0; }
+.match-main strong { display: block; color: var(--ink); font-weight: 500; }
+.match-main span { color: var(--muted); font-size: 13px; }
+.match-empty { padding: 14px; color: var(--muted); }
+.link { color: var(--primary); font-weight: 500; }
+.link:hover { text-decoration: underline; }
+
+/* buttons */
+.btn {
+  height: 40px; padding: 0 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid transparent; border-radius: 10px;
+  font-weight: 500; white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.btn-primary { background: var(--primary); color: var(--on-primary); box-shadow: 0 1px 2px rgba(36, 17, 184, 0.25); }
+.btn-primary:hover { background: var(--primary-strong); }
+.btn-quiet { background: var(--surface); color: var(--ink); border-color: var(--field-line); }
+.btn-quiet:hover { background: var(--sidebar-hover); }
+.actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+
+.scrim { display: none; }
+
+/* ------------------------------------------------------------------
+   Narrow screens: the sidebar becomes a drawer, cards stack
+------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .columns { display: flex; flex-direction: column; gap: 24px; }
+  .col { display: contents; }
+}
+@media (max-width: 991px) {
+  .sidebar { transform: translateX(-100%); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25); }
+  .app.is-open .sidebar { transform: none; }
+  .app.is-open .scrim { display: block; position: fixed; inset: 0; background: rgba(25, 24, 34, 0.45); z-index: 25; }
+  .topbar, .app.is-collapsed .topbar { left: 0; }
+  .main, .app.is-collapsed .main { margin-left: 0; }
+  .app.is-collapsed .sidebar { width: var(--sidebar-w); }
+  .app.is-collapsed .nav-text, .app.is-collapsed .nav-caret, .app.is-collapsed .badge,
+  .app.is-collapsed .brand-name, .app.is-collapsed .who, .app.is-collapsed .foot-ic { display: revert; }
+  .app.is-collapsed .nav-text { display: block; }
+  .app.is-collapsed .nav-label { font-size: 12px; padding: 18px 15px 6px; border: 0; margin: 0; }
+  .app.is-collapsed .nav-item { justify-content: flex-start; padding: 0 12px; }
+  .app.is-collapsed .brand { padding: 0 24px; justify-content: flex-start; }
+  .app.is-collapsed .sidebar-foot { justify-content: flex-start; padding: 12px 18px; }
+}
+@media (max-width: 640px) {
+  .main { padding: calc(var(--topbar-h) + 20px) 16px 32px; }
+  .topbar { padding: 0 12px; gap: 6px; }
+  .search { flex: 1 1 auto; }
+  .lang { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .row > .field { margin-bottom: 20px; }
+  .row:last-child > .field:last-child { margin-bottom: 0; }
+  .card-head, .card-body { padding-left: 16px; padding-right: 16px; }
+  .page-head h1 { font-size: 24px; }
+  .actions { flex-direction: column-reverse; }
+  .actions .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.8.2 4.5 2.2 4.5 5.3"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/><path d="M6 12h.01M18 12h.01"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></symbol>
+    <symbol id="i-steth" viewBox="0 0 24 24"><path d="M6 3v6a4 4 0 008 0V3"/><path d="M10 13v2a5 5 0 0010 0v-1"/><circle cx="20" cy="12" r="2"/></symbol>
+    <symbol id="i-pill" viewBox="0 0 24 24"><rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M9 9l6 6"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1.3"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 21h4"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-updown" viewBox="0 0 24 24"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+
+  <!-- ============================ Sidebar ============================ -->
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <span class="brand-mark"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></span>
+      <span class="brand-name">UCMS</span>
+    </div>
+
+    <nav class="sidebar-scroll">
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-text">Home</span></a>
+
+      <p class="nav-label">Front desk</p>
+      <button class="nav-item is-open" type="button" aria-expanded="true" aria-controls="sub-patients">
+        <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span class="nav-text">Patients</span>
+        <svg class="ic ic-sm nav-caret" aria-hidden="true"><use href="#i-right"/></svg>
+      </button>
+      <ul class="submenu" id="sub-patients">
+        <li><a href="#">All patients</a></li>
+        <li><a href="#" aria-current="page">New patient</a></li>
+        <li><a href="#">Possible duplicates</a></li>
+      </ul>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="nav-text">Appointments</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="nav-text">Queue</span><span class="badge">7</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg><span class="nav-text">Cashier</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg><span class="nav-text">Receivables</span></a>
+
+      <p class="nav-label">Clinic</p>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span class="nav-text">Reports</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-steth"/></svg><span class="nav-text">Practitioners</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="nav-text">Doctor schedules</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-pill"/></svg><span class="nav-text">Medication catalog</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="nav-text">Services &amp; prices</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-card"/></svg><span class="nav-text">Payers</span></a>
+
+      <p class="nav-label">Administration</p>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-flag"/></svg><span class="nav-text">Setup</span><span class="badge badge-success">2</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-building"/></svg><span class="nav-text">Organization</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span class="nav-text">Users</span></a>
+      <a class="nav-item" href="#"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span class="nav-text">Roles</span></a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <span class="avatar" aria-hidden="true">DO</span>
+      <span class="who"><strong>Demo Owner</strong><span>Clinic admin</span></span>
+      <svg class="ic ic-sm foot-ic" aria-hidden="true" style="color:var(--sidebar-label)"><use href="#i-updown"/></svg>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <!-- ============================ Top bar ============================ -->
+  <header class="topbar">
+    <button class="icon-btn" id="menuBtn" type="button" aria-label="Toggle navigation" aria-controls="sidebar"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    <div class="search">
+      <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+      <label class="sr-only" for="globalSearch">Search patients</label>
+      <input class="input" id="globalSearch" type="search" placeholder="Search by name, MRN or phone">
+    </div>
+    <span class="top-spacer"></span>
+    <button class="lang" type="button" aria-label="Language: English">EN</button>
+    <button class="icon-btn" type="button" aria-label="Notifications, 3 unread"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="badge badge-success">3</span></button>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch to dark mode" aria-pressed="false"><svg class="ic" aria-hidden="true"><use id="themeIc" href="#i-moon"/></svg></button>
+    <span class="avatar" style="width:36px;height:36px" aria-hidden="true">DO</span>
+  </header>
+
+  <!-- ============================ Content ============================ -->
+  <main class="main">
+    <div class="page-head">
+      <h1>New patient</h1>
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="#">Home</a><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg>
+        <a href="#">Patients</a><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg>
+        <span aria-current="page">New patient</span>
+      </nav>
+    </div>
+
+    <form id="patientForm" novalidate>
+      <div class="columns">
+
+        <div class="col">
+          <section class="card" style="--o:1" aria-labelledby="t-find">
+            <div class="card-head"><h2 class="card-title" id="t-find">Check for an existing record</h2></div>
+            <div class="card-body">
+              <p class="card-note">Search before you register, so the same person does not get two records.</p>
+              <div class="control has-icon has-action">
+                <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+                <label class="sr-only" for="dupSearch">Search existing patients</label>
+                <input class="input" id="dupSearch" type="search" value="Siti" autocomplete="off">
+                <button class="action" type="button" aria-label="Filter results"><svg class="ic" aria-hidden="true"><use href="#i-filter"/></svg></button>
+              </div>
+              <div class="matches" id="matches" aria-live="polite">
+                <div class="match" data-q="siti rahmawati 0001842 1991">
+                  <span class="avatar" aria-hidden="true">SR</span>
+                  <span class="match-main"><strong>Siti Rahmawati</strong><span>MRN 0001842 · born 14 Mar 1991 · +62 812 3456 7890</span></span>
+                  <a class="link" href="#">Open</a>
+                </div>
+                <div class="match" data-q="siti nurhaliza 0000977 1988">
+                  <span class="avatar" aria-hidden="true">SN</span>
+                  <span class="match-main"><strong>Siti Nurhaliza</strong><span>MRN 0000977 · born 2 Sep 1988 · +62 813 9000 1122</span></span>
+                  <a class="link" href="#">Open</a>
+                </div>
+                <div class="match-empty" id="noMatch" hidden>No patient matches. You can register a new one.</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" style="--o:3" aria-labelledby="t-contact">
+            <div class="card-head"><h2 class="card-title" id="t-contact">Contact</h2></div>
+            <div class="card-body">
+              <div class="field">
+                <label class="label" for="phone">Mobile phone</label>
+                <div class="control has-icon">
+                  <svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>
+                  <input class="input is-invalid" id="phone" type="tel" value="0812 3456" aria-invalid="true" aria-describedby="phoneErr">
+                </div>
+                <p class="error" id="phoneErr"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>Add the country code, for example +62 812 3456 7890.</p>
+              </div>
+              <div class="field">
+                <label class="label" for="email">E-mail</label>
+                <div class="control has-icon">
+                  <svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>
+                  <input class="input" id="email" type="email" placeholder="name@example.com">
+                </div>
+                <p class="hint">Used for receipts and appointment reminders.</p>
+              </div>
+              <div class="field">
+                <label class="label" for="address">Home address</label>
+                <textarea class="textarea" id="address" placeholder="Street, district, city"></textarea>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="col">
+          <section class="card" style="--o:2" aria-labelledby="t-details">
+            <div class="card-head"><h2 class="card-title" id="t-details">Patient details</h2></div>
+            <div class="card-body">
+              <div class="field">
+                <label class="label" for="fullName">Full name <span class="req" aria-hidden="true">*</span></label>
+                <input class="input" id="fullName" type="text" autocomplete="off" value="Siti Rahmawati" required>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label class="label" for="dob">Date of birth <span class="req" aria-hidden="true">*</span></label>
+                  <input class="input" id="dob" type="date" value="1991-03-14" required>
+                </div>
+                <div class="field">
+                  <span class="label" id="sexLabel">Sex</span>
+                  <div class="segment" role="radiogroup" aria-labelledby="sexLabel">
+                    <input type="radio" name="sex" id="sexF" checked><label for="sexF">Female</label>
+                    <input type="radio" name="sex" id="sexM"><label for="sexM">Male</label>
+                    <input type="radio" name="sex" id="sexO"><label for="sexO">Other</label>
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label class="label" for="mrn">Medical record number</label>
+                <input class="input" id="mrn" type="text" value="Assigned when you save" readonly aria-describedby="mrnHint">
+                <p class="hint" id="mrnHint">Numbers are issued in order and never reused.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" style="--o:4" aria-labelledby="t-allergy">
+            <div class="card-head is-safety"><h2 class="card-title" id="t-allergy">Allergies</h2></div>
+            <div class="card-body">
+              <p class="card-note">Clinicians see this first at every visit, so record it now.</p>
+              <div class="field">
+                <div class="float">
+                  <div class="select-wrap">
+                    <select class="select" id="allergyStatus" aria-label="Allergy status">
+                      <option value="unknown">Not asked yet</option>
+                      <option value="none">No known allergies</option>
+                      <option value="has" selected>Has known allergies</option>
+                    </select>
+                    <label for="allergyStatus">Allergy status</label>
+                    <svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>
+                  </div>
+                </div>
+              </div>
+              <div class="field" id="allergyBox">
+                <div class="float">
+                  <input class="input" id="allergyInput" type="text" placeholder=" " autocomplete="off">
+                  <label for="allergyInput">Add an allergy and press Enter</label>
+                </div>
+                <ul class="chips" id="chips" aria-label="Recorded allergies">
+                  <li class="chip">Penicillin <button type="button" aria-label="Remove Penicillin"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>
+                  <li class="chip">Peanuts <button type="button" aria-label="Remove Peanuts"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" style="--o:5" aria-labelledby="t-payer">
+            <div class="card-head"><h2 class="card-title" id="t-payer">Payment and consent</h2></div>
+            <div class="card-body">
+              <div class="field">
+                <div class="float">
+                  <div class="select-wrap">
+                    <select class="select" id="payer" aria-label="Payer">
+                      <option>Self-pay</option>
+                      <option selected>Employer plan</option>
+                      <option>Insurance</option>
+                    </select>
+                    <label for="payer">Who pays for visits</label>
+                    <svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>
+                  </div>
+                </div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <div class="float">
+                    <input class="input" id="member" type="text" placeholder=" " value="EMP-20418">
+                    <label for="member">Member number</label>
+                  </div>
+                </div>
+                <div class="field">
+                  <div class="float">
+                    <input class="input" id="valid" type="date" placeholder=" " value="2027-06-30">
+                    <label for="valid">Valid until</label>
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label class="switch" for="sms">
+                  <span><strong>Send appointment reminders</strong><span class="sub">By text message, one day before</span></span>
+                  <input type="checkbox" id="sms" checked><span class="track" aria-hidden="true"></span>
+                </label>
+              </div>
+              <div class="field">
+                <label class="check" for="consent">
+                  <input type="checkbox" id="consent" required>
+                  <span><strong>Patient agrees to the clinic's data processing terms</strong><span>Required before the record can be saved.</span></span>
+                </label>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-quiet" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save patient</button>
+      </div>
+    </form>
+  </main>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var app = document.getElementById('app');
+
+  /* theme: remembered when storage is available, otherwise follows the system */
+  function readTheme() {
+    try { var t = localStorage.getItem('ucms-theme'); if (t === 'light' || t === 'dark') return t; } catch (e) {}
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function applyTheme(t) {
+    root.setAttribute('data-theme', t);
+    var btn = document.getElementById('themeBtn');
+    btn.setAttribute('aria-pressed', String(t === 'dark'));
+    btn.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    document.getElementById('themeIc').setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon');
+  }
+  applyTheme(readTheme());
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try { localStorage.setItem('ucms-theme', next); } catch (e) {}
+  });
+
+  /* sidebar: a collapsible rail on desktop, a drawer on narrow screens */
+  var narrow = window.matchMedia('(max-width: 991px)');
+  document.getElementById('menuBtn').addEventListener('click', function () {
+    app.classList.toggle(narrow.matches ? 'is-open' : 'is-collapsed');
+  });
+  document.getElementById('scrim').addEventListener('click', function () { app.classList.remove('is-open'); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') app.classList.remove('is-open'); });
+
+  document.querySelectorAll('.nav-item[aria-controls]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      btn.classList.toggle('is-open', !open);
+      document.getElementById(btn.getAttribute('aria-controls')).hidden = open;
+    });
+  });
+
+  /* allergies: chips are added with Enter and removed with their button */
+  var chips = document.getElementById('chips');
+  var box = document.getElementById('allergyBox');
+  document.getElementById('allergyStatus').addEventListener('change', function (e) { box.hidden = e.target.value !== 'has'; });
+  document.getElementById('allergyInput').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var v = e.target.value.trim();
+    if (!v) return;
+    var li = document.createElement('li');
+    li.className = 'chip';
+    li.appendChild(document.createTextNode(v + ' '));
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Remove ' + v);
+    b.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>';
+    li.appendChild(b);
+    chips.appendChild(li);
+    e.target.value = '';
+  });
+  chips.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (b) b.parentNode.remove();
+  });
+
+  /* duplicate check: filters the sample matches as you type */
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#matches .match'));
+  var none = document.getElementById('noMatch');
+  function filter(q) {
+    q = q.trim().toLowerCase();
+    var shown = 0;
+    rows.forEach(function (r) {
+      var hit = !q || r.getAttribute('data-q').indexOf(q) !== -1;
+      r.hidden = !hit;
+      if (hit) shown++;
+    });
+    none.hidden = shown !== 0;
+  }
+  document.getElementById('dupSearch').addEventListener('input', function (e) { filter(e.target.value); });
+  filter(document.getElementById('dupSearch').value);
+
+  /* this is a mockup: saving does nothing */
+  document.getElementById('patientForm').addEventListener('submit', function (e) { e.preventDefault(); });
+})();
+</script>
+</body>
+</html>

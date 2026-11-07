@@ -31,7 +31,15 @@
     "consents": "Consent forms",
     "documents": "Documents",
     "import": "Import data",
-    "export": "Export all data"
+    "export": "Export all data",
+    "main": "Main navigation",
+    "toggle": "Show or hide the menu",
+    "searchPlaceholder": "Search patients by name, MRN or phone",
+    "groups": {
+      "frontDesk": "Front desk",
+      "clinic": "Clinic",
+      "settings": "Settings"
+    }
   },
   "actions": {
     "refresh": "Refresh",
@@ -230,7 +238,8 @@
     "activeBadge": "Emergency access active"
   },
   "notifications": {
-    "empty": "No new notifications"
+    "empty": "No new notifications",
+    "title": "Notifications"
   },
   "organization": {
     "country": "Country",
@@ -537,7 +546,8 @@
     "steps": {
       "account": {
         "title": "Your account",
-        "subtitle": "Secured with two-factor authentication, terms accepted."
+        "subtitle": "Secured with two-factor authentication, terms accepted.",
+        "subtitleNoMfa": "Terms accepted."
       },
       "profile": {
         "title": "Clinic profile",
@@ -2651,5 +2661,9 @@
     "tables": "Tables ({n})",
     "sensitive": "The archive holds every patient’s record — clinical notes, diagnoses, prescriptions — and the audit trail. Keep it encrypted and where only the people responsible for the clinic’s data can open it.",
     "busy": "Other exports are running on the server. Try again in a few minutes."
+  },
+  "theme": {
+    "toDark": "Switch to dark mode",
+    "toLight": "Switch to light mode"
   }
 }

@@ -170,7 +170,7 @@ async function copySlug() {
       </VCard>
 
       <!-- 1 · account -->
-      <VCard v-else-if="current === 'account'" :title="t('setup.steps.account.title')" :subtitle="t('setup.steps.account.subtitle')">
+      <VCard v-else-if="current === 'account'" :title="t('setup.steps.account.title')" :subtitle="t(auth.feature('mfa') ? 'setup.steps.account.subtitle' : 'setup.steps.account.subtitleNoMfa')">
         <VCardText>
           <VList density="compact">
             <VListItem :title="t('setup.clinicId')" :subtitle="t('setup.clinicIdHint')">

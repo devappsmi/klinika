@@ -4,9 +4,10 @@ const platform = usePlatformAuth();
 </script>
 
 <template>
-  <VAppBar flat border="b" color="surface">
-    <VIcon icon="mdi-plus-box" color="primary" class="ml-4 mr-2" />
+  <VAppBar flat height="60" color="surface" class="ucms-topbar">
+    <BrandMark class="ml-4 mr-3" />
     <VAppBarTitle>{{ t('platform.title') }}</VAppBarTitle>
+    <ThemeToggle />
     <template v-if="platform.ready.value">
       <VBtn variant="text" to="/platform/signups" prepend-icon="mdi-account-clock-outline">{{ t('platform.nav.signups') }}</VBtn>
       <VBtn v-if="platform.me.value?.role === 'admin'" variant="text" to="/platform/staff" prepend-icon="mdi-shield-account-outline">{{ t('platform.nav.staff') }}</VBtn>

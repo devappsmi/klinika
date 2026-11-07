@@ -177,10 +177,10 @@ they share one rate-limit bucket.
 ## Updating
 
 ```bash
-cd /opt/ucms && git pull           # or copy the new code in
-cd deploy/vps
+cd /opt/ucms/deploy/vps
 bash backup-now.sh                 # a backup first
-bash deploy.sh                     # builds, keeps the running images as :previous, migrates, restarts
+bash update.sh                     # main only: switches to main, git pull --ff-only, then deploy.sh
+                                   # (builds, keeps the running images as :previous, migrates, restarts)
 ```
 
 The application restarts for a few seconds (one copy of each service: this is not the
