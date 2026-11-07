@@ -46,7 +46,7 @@ apps/api        NestJS 11 on Fastify · Drizzle (query builder only; SQL-first m
 apps/web        Nuxt 4 + Vuetify 4 SPA (ssr:false) · i18n en + generated pseudo-locale · vitest
 deploy/vps      Docker Compose kit for the development VPS (Caddy, API, web, PostgreSQL 18, backups)
 scripts/        check-tenant-rules.mjs (BR-030/031 guard), audit-gate.mjs, verify-image.sh
-.github/        CI (runs on pull requests and on main; first run 7 Nov: web green, API red on 4 IDR-format tests, see the status log)
+.github/        CI (runs on pull requests and on main)
 ```
 
 - Root: `D:\SOURCE CODE\UCMS` (path has a space — quote it). Git: `github.com/devappsmi/klinika`, trunk
@@ -66,7 +66,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1406 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1410 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test
