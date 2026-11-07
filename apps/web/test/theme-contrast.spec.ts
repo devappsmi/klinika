@@ -76,6 +76,38 @@ describe.each([
   });
 });
 
+describe.each([
+  ['light', ucmsLight],
+  ['dark', ucmsDark],
+])('%s theme: tinted dashboard cards', (_name, theme) => {
+  const c = theme.colors as Record<string, string>;
+  const tones = ['blue', 'cyan', 'green', 'violet', 'amber', 'red'];
+
+  it.each(tones)('%s: the figure, the 85 % label and the icon chip are readable on the tint (AA)', (tone) => {
+    const ink = hex(c[`tone-${tone}`]!);
+    const tint = hex(c[`tone-${tone}-surface`]!);
+    expect(ratio(ink, tint), 'ink on tint').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(blend(ink, tint, 0.85), tint), 'label (85 %) on tint').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(ink, blend(ink, tint, 0.12)), 'ink on its icon chip').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(tones)('%s: the ink also reads as a figure on a white card and on the page', (tone) => {
+    const ink = hex(c[`tone-${tone}`]!);
+    expect(ratio(ink, hex(c.surface!)), 'on card').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(ink, hex(c.background!)), 'on page').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the change badge (success / error on their own 12 % tint over a tinted card) is readable', () => {
+    for (const tone of tones) {
+      const tint = hex(c[`tone-${tone}-surface`]!);
+      for (const key of ['success', 'error']) {
+        const fg = hex(c[key]!);
+        expect(ratio(fg, blend(fg, tint, 0.12)), `${key} badge on ${tone}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
+
 describe('clinical tokens', () => {
   it('both themes define the same 12 clinical tokens', () => {
     const keys = (t: typeof ucmsLight) => Object.keys(t.colors ?? {}).filter((k) => k.startsWith('clinical-')).sort();

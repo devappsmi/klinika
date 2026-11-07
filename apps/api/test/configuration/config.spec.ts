@@ -166,12 +166,19 @@ describe('configuration & localization (WS-3)', () => {
       // BHD is 3-decimal in CLDR — the bundle must say so, not assume 2.
       expect((await put('localization.currency', { value: 'BHD' })).statusCode).toBe(200);
       expect(((await get('/v1/config/localization')).json() as { currencyDecimals: number }).currencyDecimals).toBe(3);
-      // CLDR lists IDR with 2 minor digits although Indonesian clinics bill in whole rupiah:
-      // the explicit override exists for exactly this case and wins over CLDR.
+      // Rupiah: the default is whatever the ICU data of this runtime says (2 minor digits in older data, 0 in
+      // newer), and the explicit override wins over it either way. Indonesian clinics bill whole rupiah.
+      const decimalsNow = async () => ((await get('/v1/config/localization')).json() as { currencyDecimals: number }).currencyDecimals;
+      const idrFromData = new Intl.NumberFormat('en', { style: 'currency', currency: 'IDR' }).resolvedOptions().maximumFractionDigits!;
       expect((await put('localization.currency', { value: 'IDR' })).statusCode).toBe(200);
-      expect(((await get('/v1/config/localization')).json() as { currencyDecimals: number }).currencyDecimals).toBe(2);
-      expect((await put('localization.currency_decimals', { value: 0 })).statusCode).toBe(200);
-      expect(((await get('/v1/config/localization')).json() as { currencyDecimals: number }).currencyDecimals).toBe(0);
+      expect(await decimalsNow()).toBe(idrFromData);
+      const other = idrFromData === 0 ? 2 : 0; // a value that differs from the data, to prove the override wins
+      expect((await put('localization.currency_decimals', { value: other })).statusCode).toBe(200);
+      expect(await decimalsNow()).toBe(other);
+      if (other !== 0) {
+        expect((await put('localization.currency_decimals', { value: 0 })).statusCode).toBe(200);
+        expect(await decimalsNow()).toBe(0);
+      }
       // The harness clinic already bills: its currency no longer moves.
       expect((await h.as(h.tenantA.admin, { method: 'PUT', url: '/v1/config/localization.currency', payload: { value: 'JPY' } })).json()).toMatchObject({ code: 'CONFIG_LOCKED_BY_BILLING' });
     });
