@@ -10,9 +10,10 @@ const print = () => window.print();
       <VBtn variant="text" prepend-icon="mdi-arrow-left" @click="$router.back()">{{ t('actions.back') }}</VBtn>
       <VBtn color="primary" prepend-icon="mdi-printer" data-testid="print-button" @click="print">{{ t('clinical.print.print') }}</VBtn>
     </div>
-    <div class="sheet">
+    <!-- with-background: renders the wrapper element that carries `.sheet` and the light theme classes -->
+    <VThemeProvider theme="light" with-background class="sheet">
       <slot />
-    </div>
+    </VThemeProvider>
   </VMain>
 </template>
 
@@ -21,7 +22,7 @@ const print = () => window.print();
   background: rgb(var(--v-theme-background));
   min-height: 100vh;
 }
-.sheet {
+.print-bg .sheet {
   background: #fff;
   color: #111;
   max-width: 210mm;
@@ -100,6 +101,7 @@ const print = () => window.print();
   .print-bg {
     background: #fff;
   }
+  /* One class on purpose: .paper-a5 / .paper-80mm (two classes) must keep their paper width. */
   .sheet {
     box-shadow: none;
     margin: 0;

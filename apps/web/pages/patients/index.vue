@@ -36,6 +36,8 @@ watch(q, () => {
   clearTimeout(timer);
   timer = setTimeout(run, 300);
 });
+// The top-bar search lands here with ?q=…: follow it when this page is already open.
+watch(() => route.query.q, (v) => { q.value = typeof v === 'string' ? v : ''; });
 onMounted(run);
 
 const headers = computed(() => [

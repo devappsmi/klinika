@@ -1,7 +1,12 @@
 // Vuetify SASS variable overrides. The Sneat template brings its own @core/scss; when it
 // is layered in (OD-20) its settings replace this file, including the 5 Vuetify-4 SCSS
 // fixes documented in ADR-002 (switch track px, shadow opacities, elevation mixin).
+//
+// 'xl' corners are 16 px (Vuetify's default is 24 px): cards use it (plugins/vuetify.ts).
 @use 'vuetify/settings' with (
   $button-text-transform: none,
-  $card-title-font-size: 1.0625rem
+  $card-title-font-size: 1.2rem,
+  $rounded: (
+    'xl': 16px,
+  )
 );

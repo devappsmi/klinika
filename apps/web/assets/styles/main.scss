@@ -4,8 +4,109 @@ html {
   font-size: 15px;
 }
 
+:root {
+  // Inter is bundled (@fontsource-variable/inter), so a clinic network never needs a font CDN.
+  --v-font-body: 'Inter Variable', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --v-font-heading: var(--v-font-body);
+}
+
 .v-application {
-  font-family: 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+  font-family: var(--v-font-body);
+}
+
+// ---- surfaces: soft page, white cards, one accent bar before each card title ---------------
+// (Conca-style direction approved 4 Nov 2026). Tokens live on the theme class so dialogs,
+// which Vuetify renders outside the app root, still get the right values.
+.v-theme--light {
+  --ucms-card-shadow: 0 1px 2px rgba(25, 24, 34, 0.05);
+  --ucms-bar-shadow: 0 1px 2px rgba(25, 24, 34, 0.1);
+  --ucms-bar: #ffb997;
+  --ucms-bar-safety: #e5484d;
+}
+.v-theme--dark {
+  --ucms-card-shadow: none;
+  --ucms-bar-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --ucms-bar: #e8946a;
+  --ucms-bar-safety: #ff6b6b;
+}
+
+.v-application .v-card.v-card--variant-elevated:not([class*='elevation-']) {
+  box-shadow: var(--ucms-card-shadow);
+}
+
+// The bar marks page cards only: cards inside dialogs and menus live outside .v-main.
+// Safety information (the allergy gate) wears the danger colour; `ucms-no-bar` opts a card out.
+.v-main .v-card > .v-card-item .v-card-title::before,
+.v-main .v-card > .v-card-title::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 1.3em;
+  margin-inline-end: 10px;
+  vertical-align: text-bottom;
+  border-radius: 3px;
+  background: var(--ucms-bar);
+}
+.v-main .v-card.allergy-gate > .v-card-item .v-card-title::before,
+.v-main .v-card.ucms-safety > .v-card-item .v-card-title::before,
+.v-main .v-card.ucms-safety > .v-card-title::before {
+  background: var(--ucms-bar-safety);
+}
+.v-main .v-card.ucms-no-bar > .v-card-item .v-card-title::before,
+.v-main .v-card.ucms-no-bar > .v-card-title::before {
+  display: none;
+}
+
+// ---- fields: soft fill that turns white on focus; the focus cue is Vuetify's thicker, --------
+// brand-coloured border (a box-shadow glow would run through the floating label's gap).
+.v-field--variant-outlined {
+  background: rgba(var(--v-theme-on-surface), 0.03);
+  transition: background-color 0.15s ease;
+  &.v-field--focused {
+    background: rgb(var(--v-theme-surface));
+  }
+}
+
+// Cards stacked in one column (patient overview) need air between them.
+.v-main .v-col > .v-card:not(:last-child) {
+  margin-bottom: 16px;
+}
+
+// ---- navigation: grouped list, the current page is a solid brand pill ----------------------
+.ucms-topbar {
+  box-shadow: var(--ucms-bar-shadow) !important;
+}
+.ucms-nav {
+  .v-list-item {
+    min-height: 42px;
+    margin-bottom: 2px;
+    border-radius: 10px;
+  }
+  .v-list-item--active {
+    background: rgb(var(--v-theme-primary));
+    color: rgb(var(--v-theme-on-primary));
+    .v-list-item__overlay,
+    .v-list-item__underlay {
+      opacity: 0;
+    }
+    .v-list-item-title {
+      font-weight: 500;
+    }
+  }
+  .v-list-item-title {
+    font-size: 0.95rem;
+  }
+  .v-list-item__spacer {
+    width: 14px;
+  }
+  .v-list-subheader {
+    min-height: 34px;
+    padding-top: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
 }
 
 // ---- charts (reports & dashboard) ---------------------------------------------------------
