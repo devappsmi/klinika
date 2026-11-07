@@ -431,6 +431,11 @@ export async function getHarness(): Promise<Harness> {
   const populate = async (tenant: Tenant): Promise<void> => {
     const marker = tenant.marker;
     let r: LightMyRequestResponse;
+    // The tests count money in cents (2 minor digits), but the default for a currency comes from the ICU data
+    // of whatever Node runs the suite: rupiah has 2 digits in older data and 0 in newer. Pin it, so no test
+    // depends on the runtime. (Done before any price or invoice exists: the setting is locked afterwards.)
+    r = await as(tenant.admin, { method: 'PUT', url: '/v1/config/localization.currency_decimals', payload: { value: 2 } });
+    if (r.statusCode !== 200) throw new Error(`pin currency decimals failed: ${r.statusCode} ${r.body}`);
     r = await as(tenant.admin, { method: 'GET', url: '/v1/roles' });
     for (const role of r.json() as { id: string; key: string }[]) tenant.roleIds[role.key] = role.id;
     r = await as(tenant.admin, { method: 'POST', url: '/v1/users', payload: { email: tenant.staff.email, displayName: `Staff ${marker}`, roleIds: [tenant.roleIds.registration] } });
