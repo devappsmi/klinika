@@ -259,6 +259,7 @@ export function patients(r, count) {
       region,
       postal_code: (postal + String(r.int(0, 99999))).slice(0, 5).padEnd(5, '1'),
       country: 'ID',
+      identity_incomplete: 'no',
     };
     // Two synthetic people with the same name and birthday would look like one person entered twice.
     if (seen.has(patientKey(row))) continue;
@@ -266,6 +267,28 @@ export function patients(r, count) {
     out.push(row);
   }
   return out;
+}
+
+/**
+ * The clinic's own rules (Settings → Regulatory: required patient fields; required identifier
+ * types): a field it requires is never left empty. Filled from the row itself (not from the
+ * random stream), so the same seed still gives the same patients. No synthetic national ID is
+ * made up (it could be a real person's): when the clinic requires an identifier, the record is
+ * imported marked "identity incomplete", to be completed like any such record (FR-PAT-012).
+ */
+export function applyPatientRules(rows, rules) {
+  const required = new Set(rules?.requiredFields ?? []);
+  const needsId = required.has('identifier') || (rules?.identifierTypes ?? []).some((t) => t.required);
+  const named = FAMILY.filter(Boolean);
+  const h = (text) => [...text].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 7);
+  return rows.map((p) => {
+    const row = { ...p };
+    const k = h(`${p.given_name}|${p.date_of_birth}|${p.address_line1}`);
+    if (required.has('family_name') && !row.family_name) row.family_name = named[k % named.length];
+    if (required.has('phone') && !row.phone) row.phone = `+62 000 ${1000 + (k % 9000)} ${1000 + ((k >>> 13) % 9000)}`;
+    row.identity_incomplete = needsId ? 'yes' : 'no';
+    return row;
+  });
 }
 
 /** Patient identity for "is this one already there" checks on a re-run. */

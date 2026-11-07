@@ -44,6 +44,13 @@ Subagent baru meninjau kedua berkas skrip (dan kode API yang dipanggil) serta me
 - **Rendah, diperbaiki:** peringatan URL `http://` non-lokal, `read -s` di README VPS, domain e-mail hanya domain cadangan, telepon `+62 000`, validasi `--seed`, stok awal sekali saja (request id tetap), jadwal per hari dan sesi bentrok dilewati, kode penjamin tanpa beda huruf besar/kecil, ranitidin diganti lansoprazol, bidan dapat role yang boleh menandatangani.
 - **Dicatat sebagai batasan:** `--dry-run` tetap mencatat login dan audit `data.import_checked`; biaya stok memakai desimal mata uang organisasi (sama dengan site kecuali site mengubahnya).
 
+### Perbaikan setelah run pertama di VPS (7 Nov malam)
+Run di klinik `klinika` berhenti di langkah pasien: klinik itu mewajibkan **nama keluarga**, sedangkan sebagian pasien sintetis bernama tunggal (impor menolak semuanya; tidak ada pasien yang masuk). Staf, praktisi, jadwal, layanan, penjamin, tarif, dan obat sudah masuk dan dilewati pada run berikutnya.
+- Skrip kini membaca aturan pasien klinik (`/v1/patients/rules`): nama keluarga dan telepon yang wajib selalu diisi (diturunkan dari baris itu sendiri, jadi seed yang sama tetap menghasilkan pasien yang sama); bila klinik mewajibkan identitas, pasien diimpor bertanda *identity incomplete*, bukan dengan NIK karangan.
+- Jadwal untuk akun yang role-nya tidak boleh menandatangani kunjungan dilewati dengan pesan, bukan menghentikan run.
+- Stok awal: penerimaan yang sudah ada dikenali dari request id-nya (sebelumnya dari waktu pembuatan, keliru bila dijalankan ulang dalam hitungan detik; stok tidak pernah tercatat dua kali).
+- Diuji lokal pada klinik yang mewajibkan nama keluarga + telepon + identitas: 200 pasien masuk, run ulang 0 baru. Catatan: pasien sintetis yang dibuat versi sebelum format telepon `+62 000` (hanya di uji lokal) tidak dikenali lagi; klinik di VPS belum punya pasien sintetis, jadi tidak terdampak.
+
 ### Belum termasuk
 - Belum dijalankan di VPS (database VPS tidak terjangkau dari sesi ini); perintahnya ada di `deploy/vps/README.md`.
 - Bukan data transaksi: kunjungan, resep, invoice, janji temu tidak dibuat.
