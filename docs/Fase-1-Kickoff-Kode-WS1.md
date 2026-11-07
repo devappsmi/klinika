@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **130/130** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **171/171** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -13,6 +13,38 @@
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
 
 ---
+
+## 0n. Menu Home bergaya dasbor — 7 Nov
+
+**Keputusan PO (Firman, 7 Nov):** "di menu home model UI nya buat seperti ini" (tangkapan layar dasbor analitik: kartu angka berwarna, grafik tren, kartu kecil, daftar metrik).
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Hanya data nyata** dari `/v1/dashboard`. Elemen contoh yang tidak punya data dilewati: radar kinerja, rentang Day/Week/Month dan 3M/6M/1Y (API hanya memberi 14 hari), garis target (belum ada target). Sebagai gantinya ada sakelar *Money / Visits* pada kartu aktivitas.
+- **Lencana perubahan** (naik/turun) hanya muncul bila tren mendukung: hari-hari lengkap terakhir dibanding jumlah hari yang sama sebelumnya (6 lawan 6); hari ini tidak dihitung karena masih berjalan (setengah hari akan terbaca seperti penurunan); tidak muncul bila pembandingnya nol. Arah ditandai panah, tanda, dan kalimat untuk pembaca layar, bukan hanya warna.
+- **Warna kartu:** biru, sian, hijau, dan ungu untuk angka biasa; kuning dan merah hanya untuk peringatan (stok rendah, bagan belum ditandatangani, batch kedaluwarsa). Nilai warna ada di tema (`tone-*`), kontrasnya diuji.
+- Bagian per peran (front desk, klinis, farmasi, kasir) tetap ada dan tetap membuka daftar kerjanya; hanya tampilannya menjadi kartu berwarna dengan ikon. Peran tanpa data keuangan tidak melihat blok analitik.
+- Keadaan kosong: tanpa aktivitas 14 hari, grafik diganti pesan; deret yang semuanya nol tidak menggambar garis tren; deret datar tidak diberi isi area.
+- **Temuan (sudah ada sebelumnya, perlu keputusan PO):** Vuetify 4 **tidak lagi punya kelas tipografi lama** (`text-h5`, `text-h6`, `text-subtitle-1`, `text-body-2`, `text-caption`, ...). Aplikasi memakainya **lebih dari 300 kali** di `pages/`, `components/`, dan `layouts/`, jadi semuanya tidak berefek dan teks jatuh ke ukuran dasar (angka besar tampil sekecil teks biasa, keterangan tidak mengecil). Halaman Home memakai kelas bawaan Vuetify 4 (`text-headline-small`, `text-body-small`, ...). Saya **tidak** mengubah seluruh aplikasi karena akan mengubah tampilan semua layar, termasuk judul kartu yang kini 18 px. Pilihan: lapisan kompatibilitas di `main.scss` yang memetakan kelas lama ke ukuran lama, atau migrasi bertahap per halaman.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Halaman** | `pages/index.vue`: blok analitik untuk peran keuangan (kartu aktivitas + sakelar, dua kartu "hari ini", piutang pasien/penjamin, empat kartu bulan), bagian per peran sebagai kartu bertint; semua tautan, `data-testid`, pemilih situs, dan penyegaran 60 detik dipertahankan |
+| **Komponen** | `components/home/KpiCard.vue`, `MetricCard.vue`, `DeltaBadge.vue`, `Sparkline.vue` |
+| **Logika murni** | `utils/home-metrics.ts` (`trendDelta`, geometri sparkline, `hasSignal`, `isFlat`), 11 uji di `test/home-metrics.spec.ts` |
+| **Tema** | Token `tone-blue/cyan/green/violet/amber/red` (+ `-surface`) di kedua tema; `test/theme-contrast.spec.ts` kini 50 uji, termasuk ink di atas tint, label 85 %, chip ikon, dan lencana di atas kartu bertint |
+| **i18n** | `dashboard.activity.*`, `kpi.*`, `mini.*`, `owed.*`, `delta.*`; `pseudo.json` dibangkitkan ulang |
+
+### Cek browser
+Klinik demo diselesaikan wizard setupnya (status `configured`) agar `/` tidak dialihkan ke `/setup`. Diuji dengan (a) API asli berdata kosong dan (b) respons `/v1/dashboard` sintetis yang disisipkan **hanya di browser uji** (tidak ada di repo), pada mode terang dan gelap, 1440 / 1024 / 390 px, serta pseudo-locale 1024 px; juga peran dokter saja, kasir saja, dan tanpa data. Tanpa error konsol, tanpa overflow horizontal, tanpa teks `NaN`/`undefined`.
+
+### Review independen
+(diisi setelah review selesai)
+
+### Belum termasuk
+- Safari/Firefox dan pembaca layar belum dicek.
+- Angka yang dilihat adalah data kosong dan data sintetis; belum dengan data klinik nyata yang banyak.
+- Suite API tidak dijalankan ulang: tidak ada perubahan API. CI API masih merah pada 4 uji format IDR yang sudah ada sebelumnya.
 
 ## 0m. `main` jadi branch utama; server selalu mengikuti `main` — 7 Nov
 
@@ -664,7 +696,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 130/130
+pnpm --filter @ucms/web test       # harus 171/171
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```
