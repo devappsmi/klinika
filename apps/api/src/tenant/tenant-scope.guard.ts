@@ -11,6 +11,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 import { AuditService } from '../audit/audit.service.js';
+import { constantTimeEqual } from '../auth/crypto.js';
 import { ROUTE_PERMISSION_KEY } from '../authz/require-permission.decorator.js';
 import { PRIVILEGED_PERMISSIONS, type Permission } from '../authz/permissions.js';
 import { ALLOW_PENDING_LEGAL_KEY } from './allow-pending-legal.decorator.js';
@@ -18,7 +19,7 @@ import { PlatformAuditService } from '../audit/platform-audit.service.js';
 import { TenantDb } from '../db/tenant-db.js';
 import { PLATFORM_ACCESS_KEY, type PlatformAccessSpec, type PlatformActor } from '../platform/platform-access.js';
 import { PlatformSessionService } from '../platform/platform-session.service.js';
-import { getEnv } from '../config/env.js';
+import { getEnv, mfaEnabled } from '../config/env.js';
 import { ALLOW_INCOMPLETE_SETUP_KEY } from './allow-incomplete-setup.decorator.js';
 import { ROUTE_SCOPE_KEY, type RouteScope } from './scope.decorator.js';
 import { TenantContext } from './tenant-context.js';
@@ -137,8 +138,8 @@ export class TenantScopeGuard implements CanActivate {
       const allowIncomplete = this.reflector.getAllAndOverride<boolean | undefined>(ALLOW_INCOMPLETE_SETUP_KEY, targets) ?? false;
       if (!allowIncomplete) {
         if (staff.mustChangePassword) throw new ForbiddenException({ code: 'PASSWORD_CHANGE_REQUIRED', message: 'Change your password to continue' });
-        if (!staff.mfaEnrolled) throw new ForbiddenException({ code: 'MFA_ENROLLMENT_REQUIRED', message: 'Platform staff must enrol MFA' });
-        if (!staff.mfaVerified) throw new ForbiddenException({ code: 'MFA_REQUIRED', message: 'Sign in again with your authenticator code' });
+        if (mfaEnabled() && !staff.mfaEnrolled) throw new ForbiddenException({ code: 'MFA_ENROLLMENT_REQUIRED', message: 'Platform staff must enrol MFA' });
+        if (mfaEnabled() && !staff.mfaVerified) throw new ForbiddenException({ code: 'MFA_REQUIRED', message: 'Sign in again with your authenticator code' });
       }
       actor = staff;
     }
@@ -173,10 +174,3 @@ export class TenantScopeGuard implements CanActivate {
 
 const AUTH_REQUIRED = { code: 'PLATFORM_AUTH_REQUIRED', message: 'Platform credentials required' };
 const MUTATING = (m: string) => !['GET', 'HEAD', 'OPTIONS'].includes(m);
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}

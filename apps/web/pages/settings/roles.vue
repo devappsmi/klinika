@@ -107,7 +107,7 @@ async function remove() {
             <VCol cols="12" :sm="creating ? 8 : 12"><VTextField v-model="form.name" :label="t('roles.name')" :disabled="!canManage" /></VCol>
             <VCol cols="12"><VTextField v-model="form.description" :label="t('roles.description')" :disabled="!canManage" /></VCol>
             <VCol v-if="creating" cols="12"><VSelect v-model="form.copyFromRoleId" :items="roles ?? []" item-title="name" item-value="id" :label="t('roles.copyFrom')" clearable /></VCol>
-            <VCol cols="12" sm="4"><VSwitch v-model="form.mfaRequired" :label="t('roles.mfaRequired')" :disabled="!canManage || selected?.key === 'clinic_admin'" color="primary" /></VCol>
+            <VCol v-if="auth.feature('mfa')" cols="12" sm="4"><VSwitch v-model="form.mfaRequired" :label="t('roles.mfaRequired')" :disabled="!canManage || selected?.key === 'clinic_admin'" color="primary" /></VCol>
             <VCol cols="6" sm="4"><VTextField v-model="form.sessionIdleMinutes" type="number" :label="t('roles.idleMinutes')" :disabled="!canManage" /></VCol>
             <VCol cols="6" sm="4"><VTextField v-model="form.sessionMaxHours" type="number" :label="t('roles.maxHours')" :disabled="!canManage" /></VCol>
           </VRow>

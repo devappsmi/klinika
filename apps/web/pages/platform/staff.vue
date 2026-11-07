@@ -7,6 +7,7 @@ const { t } = useI18n();
 useHead({ title: t('platform.staff.title') });
 const { fmt } = useLocalization();
 const platform = usePlatformAuth();
+const mfaFeature = computed(() => platform.me.value?.features?.mfa ?? true);
 
 interface StaffRow { id: string; email: string; displayName: string; role: 'admin' | 'reviewer'; status: 'active' | 'disabled'; mfaEnabled: boolean; mustChangePassword: boolean; lastLoginAt: string | null; createdBy: string | null }
 const rows = ref<StaffRow[]>([]);
@@ -100,7 +101,7 @@ const isSelf = (r: StaffRow) => r.id === platform.me.value?.id;
             <VSelect :model-value="r.role" :items="[{ title: t('platform.roles.admin'), value: 'admin' }, { title: t('platform.roles.reviewer'), value: 'reviewer' }]" density="compact" hide-details variant="plain" :disabled="isSelf(r) || r.status === 'disabled'" style="max-width: 160px" @update:model-value="(v) => patch(r, { role: v })" />
           </td>
           <td>
-            <VChip size="small" :color="r.mfaEnabled ? 'success' : 'warning'" variant="tonal" class="mr-1">{{ r.mfaEnabled ? t('platform.staff.mfaOn') : t('platform.staff.mfaPending') }}</VChip>
+            <VChip v-if="mfaFeature" size="small" :color="r.mfaEnabled ? 'success' : 'warning'" variant="tonal" class="mr-1">{{ r.mfaEnabled ? t('platform.staff.mfaOn') : t('platform.staff.mfaPending') }}</VChip>
             <VChip v-if="r.status === 'disabled'" size="small" variant="tonal">{{ t('platform.staff.disabled') }}</VChip>
           </td>
           <td class="text-caption">{{ r.lastLoginAt ? fmt.dateTime(r.lastLoginAt) : '—' }}</td>
@@ -108,7 +109,7 @@ const isSelf = (r: StaffRow) => r.id === platform.me.value?.id;
             <VMenu v-if="!isSelf(r)">
               <template #activator="{ props }"><VBtn v-bind="props" icon="mdi-dots-vertical" variant="text" size="small" :aria-label="t('actions.edit')" /></template>
               <VList density="compact">
-                <VListItem v-if="r.mfaEnabled" prepend-icon="mdi-cellphone-key" :title="t('platform.staff.resetMfa')" @click="resetMfa(r)" />
+                <VListItem v-if="mfaFeature && r.mfaEnabled" prepend-icon="mdi-cellphone-key" :title="t('platform.staff.resetMfa')" @click="resetMfa(r)" />
                 <VListItem :prepend-icon="r.status === 'active' ? 'mdi-account-off-outline' : 'mdi-account-check-outline'" :title="r.status === 'active' ? t('platform.staff.disable') : t('platform.staff.enable')" @click="patch(r, { status: r.status === 'active' ? 'disabled' : 'active' })" />
               </VList>
             </VMenu>

@@ -5,7 +5,7 @@ import { PlatformAuditService } from '../audit/platform-audit.service.js';
 import { randomToken, sha256Hex } from '../auth/crypto.js';
 import { PasswordService, type PasswordPolicy } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
-import { getEnv, tunable } from '../config/env.js';
+import { getEnv, mfaEnabled, tunable } from '../config/env.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { isUniqueViolation } from '../db/pg-errors.js';
 import { disposableEmailDomain, signupRequest, type SignupRequestRow } from '../db/schema.js';
@@ -126,6 +126,12 @@ export class SignupService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
+    if (!mfaEnabled()) {
+      this.log.warn(
+        { event: 'auth.mfa_off' },
+        'MFA=off: nobody is asked for an authenticator code, including platform staff and clinic administrators. Development servers only — set it back to on before real clinics use it.',
+      );
+    }
     if (!emailVerificationRequired()) {
       this.log.warn(
         { event: 'signup.email_verification_off' },

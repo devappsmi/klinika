@@ -81,6 +81,12 @@ const EnvSchema = z
      * feature is withheld for now); the code and its tests stay, so it returns with 'on'.
      */
     DATA_EXPORT: z.enum(['on', 'off']).default('off'),
+    /**
+     * Two-factor sign-in (TOTP) for clinic users and platform staff. 'off' (PO decision,
+     * 4 Nov 2026, development server): nobody is asked for a code or made to enrol, and the UI
+     * hides MFA. Stored secrets and role settings stay untouched, so 'on' restores everything.
+     */
+    MFA: z.enum(['on', 'off']).default('on'),
 
     // ---- WS-5 e-mail delivery -------------------------------------------------
     /** 'log' writes e-mails to the log (development); 'smtp' delivers via SMTP_URL. */
@@ -135,6 +141,11 @@ export function resetEnvCache(): void {
 /** Whether the full data export is offered (DATA_EXPORT). */
 export function dataExportEnabled(env: Env = getEnv()): boolean {
   return env.DATA_EXPORT === 'on';
+}
+
+/** Whether two-factor sign-in is in force (MFA). */
+export function mfaEnabled(env: Env = getEnv()): boolean {
+  return env.MFA === 'on';
 }
 
 /** Draft legal texts are acceptable everywhere except production unless explicitly enabled. */

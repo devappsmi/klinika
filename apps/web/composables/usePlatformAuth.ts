@@ -7,6 +7,8 @@ export interface PlatformMe {
   mustChangePassword: boolean;
   mfaEnrollmentRequired: boolean;
   mfaVerified: boolean;
+  /** Absent on an older server, which has MFA on. */
+  features?: { mfa: boolean };
 }
 
 export function usePlatformAuth() {

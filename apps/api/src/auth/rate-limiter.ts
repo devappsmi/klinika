@@ -22,6 +22,9 @@ export interface RateLimitDecision {
  *
  * Exceeding a limit emits a structured `auth.rate_limited` event WS-7 can alert on.
  */
+/** Upper bound on tracked keys (~a few MB at most). */
+const MAX_KEYS = 50_000;
+
 @Injectable()
 export class RateLimiter {
   private readonly log = new Logger('ratelimit');
@@ -31,6 +34,9 @@ export class RateLimiter {
   consume(key: string, rule: RateLimitRule, now = Date.now()): RateLimitDecision {
     this.sweep(now);
     const windowStart = now - rule.windowMs;
+    // Keys come from request bodies (slug + e-mail, token prefix): cap how many are kept, so a
+    // spray of random values cannot grow memory without bound. The oldest key goes first.
+    if (!this.hits.has(key) && this.hits.size >= MAX_KEYS) this.hits.delete(this.hits.keys().next().value!);
     const arr = (this.hits.get(key) ?? []).filter((t) => t > windowStart);
     if (arr.length >= rule.limit) {
       this.hits.set(key, arr);

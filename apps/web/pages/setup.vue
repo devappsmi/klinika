@@ -180,7 +180,7 @@ async function copySlug() {
               </template>
             </VListItem>
             <VListItem :title="t('setup.signedInAs')" :subtitle="`${auth.me.value?.displayName} · ${auth.me.value?.email}`" />
-            <VListItem :title="t('setup.mfa')" prepend-icon="mdi-check-circle" base-color="success" :subtitle="t('setup.mfaOn')" />
+            <VListItem v-if="auth.feature('mfa')" :title="t('setup.mfa')" prepend-icon="mdi-check-circle" base-color="success" :subtitle="t('setup.mfaOn')" />
             <VListItem :title="t('setup.terms')" :prepend-icon="auth.me.value?.legalPending ? 'mdi-alert-circle' : 'mdi-check-circle'" :base-color="auth.me.value?.legalPending ? 'warning' : 'success'" :subtitle="auth.me.value?.legalPending ? t('setup.termsPending') : t('setup.termsAccepted')" />
           </VList>
         </VCardText>

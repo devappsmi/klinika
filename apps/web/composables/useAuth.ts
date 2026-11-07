@@ -16,7 +16,7 @@ export interface Me {
   /** 'setup' until the setup wizard is finished, then 'configured'. */
   organizationStatus: string;
   /** Features this server offers (switched off ones are hidden). */
-  features?: { dataExport: boolean };
+  features?: { dataExport: boolean; mfa: boolean };
 }
 
 export interface LoginResponse {
@@ -72,7 +72,8 @@ export function useAuth() {
 
   /** Whether the server offers a feature (e.g. the full data export, off by default). */
   function feature(name: keyof NonNullable<Me['features']>): boolean {
-    return me.value?.features?.[name] ?? false;
+    // MFA predates the flag: an older server that does not send it still has MFA on.
+    return me.value?.features?.[name] ?? name === 'mfa';
   }
 
   function onUnauthenticated(): void {

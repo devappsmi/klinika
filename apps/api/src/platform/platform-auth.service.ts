@@ -4,7 +4,8 @@ import { PlatformAuditService } from '../audit/platform-audit.service.js';
 import { SecretBox, randomToken, sha256Hex } from '../auth/crypto.js';
 import { PasswordService, type PasswordPolicy } from '../auth/password.service.js';
 import { generateTotpSecret, otpauthUri, verifyTotp } from '../auth/totp.js';
-import { getEnv } from '../config/env.js';
+import { getEnv, mfaEnabled } from '../config/env.js';
+import { assertMfaOn } from '../auth/auth.service.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { platformAuthToken, platformUser, type PlatformUserRow } from '../db/schema.js';
 import { auditActor, type PlatformActor } from './platform-access.js';
@@ -68,23 +69,26 @@ export class PlatformAuthService {
       const upgrade = this.passwords.needsRehash(user.passwordHash) ? { passwordHash: await this.passwords.hash(input.password) } : {};
       await tx.update(platformUser).set({ failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null, lastLoginAt: now, ...upgrade }).where(eq(platformUser.id, user.id));
 
-      if (user.mfaEnabled) {
+      // MFA=off: the password alone signs in (an enrolled authenticator is simply not asked for).
+      const mfaOn = mfaEnabled();
+      if (mfaOn && user.mfaEnabled) {
         const raw = randomToken(32);
         const expiresAt = new Date(now.getTime() + MFA_CHALLENGE_TTL_MS);
         await tx.insert(platformAuthToken).values({ userId: user.id, purpose: 'mfa_challenge', tokenHash: sha256Hex(raw), expiresAt });
         await this.audit.record(tx, { action: 'platform.login.mfa_challenge', actorType: 'platform', actorLabel: user.email, actorPlatformUserId: user.id, ip: meta.ip, requestId: meta.requestId });
         return { kind: 'mfa_required', mfaToken: raw, expiresAt };
       }
-      // Not enrolled yet (new account): a setup-only session — the guard allows nothing else.
+      // MFA on and not enrolled yet (new account): a setup-only session — the guard allows nothing else.
       const s = await this.sessions.create(tx, { userId: user.id, mfaVerified: false, ip: meta.ip, userAgent: meta.userAgent });
-      await this.audit.record(tx, { action: 'platform.login.succeeded', actorType: 'platform', actorLabel: user.email, actorPlatformUserId: user.id, ip: meta.ip, requestId: meta.requestId, metadata: { mfa: false, setupOnly: true } });
-      return { kind: 'session', token: s.token, expiresAt: s.expiresAt, mustChangePassword: user.mustChangePassword, mfaEnrollmentRequired: true };
+      await this.audit.record(tx, { action: 'platform.login.succeeded', actorType: 'platform', actorLabel: user.email, actorPlatformUserId: user.id, ip: meta.ip, requestId: meta.requestId, metadata: { mfa: false, setupOnly: mfaOn } });
+      return { kind: 'session', token: s.token, expiresAt: s.expiresAt, mustChangePassword: user.mustChangePassword, mfaEnrollmentRequired: mfaOn };
     });
     if (outcome.kind === 'failed') throw new UnauthorizedException(GENERIC);
     return outcome;
   }
 
   async verifyMfa(input: { mfaToken: string; code: string }, meta: Meta): Promise<Extract<PlatformLoginResult, { kind: 'session' }>> {
+    assertMfaOn();
     const tokenHash = sha256Hex(input.mfaToken);
     const outcome = await this.db.withPlatform(async (tx) => {
       const [tok] = await tx
@@ -131,6 +135,7 @@ export class PlatformAuthService {
   }
 
   async startEnrollment(actor: Staff): Promise<{ secret: string; otpauthUri: string }> {
+    assertMfaOn();
     if (actor.mfaEnrolled) throw new BadRequestException({ code: 'MFA_ALREADY_ENABLED', message: 'Ask another platform admin to reset it first' });
     const secret = generateTotpSecret();
     await this.db.withPlatform((tx) => tx.update(platformUser).set({ mfaPendingSecretEnc: this.box.seal(secret) }).where(eq(platformUser.id, actor.staffId)));

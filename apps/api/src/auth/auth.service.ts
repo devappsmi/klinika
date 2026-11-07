@@ -1,7 +1,7 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
-import { getEnv } from '../config/env.js';
+import { getEnv, mfaEnabled } from '../config/env.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { appUser, authToken, mfaRecoveryCode, organizationSecurityPolicy, role, userRole, type AppUser } from '../db/schema.js';
 import { TenantContext } from '../tenant/tenant-context.js';
@@ -80,16 +80,21 @@ export class AuthService {
         return { kind: 'failed' };
       }
 
-      // Success: clear counters, opportunistically upgrade the hash (hny AC-1).
+      // Success: clear counters, opportunistically upgrade the hash (hny AC-1). With MFA on, the
+      // password alone is not a successful login: counters clear only once the code is right,
+      // so failed MFA codes accumulate toward the lockout (completeMfaLogin).
+      // MFA=off: an enrolled user signs in with the password alone; nobody is made to enrol.
+      const mfaOn = mfaEnabled();
       const upgrade = this.passwords.needsRehash(user.passwordHash) ? { passwordHash: await this.passwords.hash(input.password) } : {};
+      const clear = mfaOn && user.mfaEnabled ? {} : { failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null };
       await tx
         .update(appUser)
-        .set({ failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null, lastLoginAt: now, ...upgrade })
+        .set({ ...clear, lastLoginAt: now, ...upgrade })
         .where(eq(appUser.id, user.id));
 
-      const mfaRequiredByRole = await this.mfaRequiredFor(tx, user.id);
+      const mfaRequiredByRole = mfaOn && (await this.mfaRequiredFor(tx, user.id));
 
-      if (user.mfaEnabled) {
+      if (mfaOn && user.mfaEnabled) {
         const mfaToken = await this.issueToken(tx, user.id, 'mfa_challenge', MFA_CHALLENGE_TTL_MS);
         await this.audit.record(tx, { action: 'auth.login.mfa_challenge', category: 'auth', actorUserId: user.id, resourceType: 'user', resourceId: user.id });
         return { kind: 'mfa_required', mfaToken: mfaToken.raw, expiresAt: mfaToken.expiresAt };
@@ -105,20 +110,31 @@ export class AuthService {
   }
 
   async completeMfaLogin(input: { mfaToken: string; code?: string; recoveryCode?: string }, meta: RequestMeta): Promise<Extract<LoginResult, { kind: 'session' }>> {
+    assertMfaOn();
     const found = await this.consumeToken(input.mfaToken, 'mfa_challenge');
     if (!found) throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
 
-    return this.db.withTenantId(found.organizationId, async (tx) => {
+    // Like login, the transaction never throws on a wrong code: the failure counter and the
+    // audit row must COMMIT. The error is raised afterwards, outside the transaction.
+    const outcome = await this.db.withTenantId(found.organizationId, async (tx): Promise<Extract<LoginResult, { kind: 'session' }> | { kind: 'invalid' } | { kind: 'failed' }> => {
       const [user] = await tx.select().from(appUser).where(eq(appUser.id, found.userId)).limit(1);
-      if (!user || user.status !== 'active' || !user.mfaEnabled || !user.mfaSecretEnc) {
-        throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
+      if (!user || user.status !== 'active' || !user.mfaEnabled || !user.mfaSecretEnc) return { kind: 'invalid' };
+      const now = new Date();
+      const method = input.recoveryCode ? 'recovery' : 'totp';
+      if (user.lockedUntil !== null && user.lockedUntil > now) {
+        await this.audit.record(tx, { action: 'auth.mfa.failed', category: 'auth', outcome: 'denied', actorUserId: user.id, resourceType: 'user', resourceId: user.id, metadata: { method, reason: 'locked' } });
+        return { kind: 'failed' };
       }
       const passed = input.code ? verifyTotp(this.box.open(user.mfaSecretEnc), input.code) : input.recoveryCode ? await this.useRecoveryCode(tx, user.id, input.recoveryCode) : false;
       if (!passed) {
-        await this.audit.recordDetached({ tenantId: found.organizationId, action: 'auth.mfa.failed', category: 'auth', outcome: 'denied', actorUserId: user.id, resourceType: 'user', resourceId: user.id, metadata: { method: input.recoveryCode ? 'recovery' : 'totp' } });
+        // A wrong code counts toward the account lockout, exactly like a wrong password.
+        const [policy] = await tx.select().from(organizationSecurityPolicy).limit(1);
+        await this.registerFailure(tx, user, policy, now);
+        await this.audit.record(tx, { action: 'auth.mfa.failed', category: 'auth', outcome: 'denied', actorUserId: user.id, resourceType: 'user', resourceId: user.id, metadata: { method } });
         // Re-issue nothing: the challenge token is consumed; the client restarts from login.
-        throw new UnauthorizedException({ code: 'MFA_CODE_INVALID', message: 'Invalid code' });
+        return { kind: 'failed' };
       }
+      await tx.update(appUser).set({ failedLoginCount: 0, failedLoginWindowStart: null, lockedUntil: null }).where(eq(appUser.id, user.id));
       const s = await this.sessions.create(tx, { userId: user.id, ip: meta.ip, userAgent: meta.userAgent, mfaVerified: true });
       await this.audit.record(tx, {
         action: input.recoveryCode ? 'auth.mfa.recovery_used' : 'auth.login.succeeded',
@@ -130,6 +146,10 @@ export class AuthService {
       });
       return { kind: 'session', token: s.token, expiresAt: s.expiresAt, mustChangePassword: user.mustChangePassword, mfaEnrollmentRequired: false };
     });
+
+    if (outcome.kind === 'invalid') throw new UnauthorizedException({ code: 'MFA_TOKEN_INVALID', message: 'MFA challenge expired or invalid' });
+    if (outcome.kind === 'failed') throw new UnauthorizedException({ code: 'MFA_CODE_INVALID', message: 'Invalid code' });
+    return outcome;
   }
 
   async logout(): Promise<void> {
@@ -204,6 +224,7 @@ export class AuthService {
   // ---------------------------------------------------------------------------
 
   async startMfaEnrollment(): Promise<{ secret: string; otpauthUri: string }> {
+    assertMfaOn();
     const p = this.ctx.requirePrincipal();
     const secret = generateTotpSecret();
     await this.db.withTenant(async (tx) => {
@@ -354,6 +375,11 @@ export class AuthService {
       .returning({ id: mfaRecoveryCode.id });
     return rows.length === 1;
   }
+}
+
+/** MFA=off: enrolment and the code step are not offered (404, like any feature that is off). */
+export function assertMfaOn(): void {
+  if (!mfaEnabled()) throw new NotFoundException({ code: 'FEATURE_OFF', message: 'Two-factor sign-in is not offered on this server' });
 }
 
 function normalizeRecoveryCode(c: string): string {

@@ -44,7 +44,7 @@ async function endBreakGlass() {
           <VChip v-for="r in auth.me.value?.roles ?? []" :key="r" size="small" class="mr-1 mb-2" variant="tonal">{{ r }}</VChip>
           <VList density="compact">
             <VListItem prepend-icon="mdi-lock-reset" :title="t('auth.changePassword')" to="/auth/change-password" />
-            <VListItem prepend-icon="mdi-shield-check" :title="t('mfa.setupTitle')" :subtitle="auth.me.value?.mfaVerified ? t('mfa.statusOn') : t('mfa.statusOff')" to="/auth/mfa-setup" />
+            <VListItem v-if="auth.feature('mfa')" prepend-icon="mdi-shield-check" :title="t('mfa.setupTitle')" :subtitle="auth.me.value?.mfaVerified ? t('mfa.statusOn') : t('mfa.statusOff')" to="/auth/mfa-setup" />
           </VList>
         </VCardText>
       </VCard>

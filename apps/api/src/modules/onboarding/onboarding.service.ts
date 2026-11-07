@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { AuditService } from '../../audit/audit.service.js';
+import { mfaEnabled } from '../../config/env.js';
 import { TenantDb, type Tx } from '../../db/tenant-db.js';
 import { appUser, organization, type Organization } from '../../db/schema.js';
 import { TenantContext } from '../../tenant/tenant-context.js';
@@ -88,7 +89,7 @@ export class OnboardingService {
       case 'account': {
         const [u] = await tx.select({ mfaEnabled: appUser.mfaEnabled }).from(appUser).where(eq(appUser.id, p.userId)).limit(1);
         const out: string[] = [];
-        if (!u?.mfaEnabled) out.push('mfa');
+        if (mfaEnabled() && !u?.mfaEnabled) out.push('mfa'); // MFA=off: not required
         if (p.legalPending) out.push('legal');
         return out;
       }

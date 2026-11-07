@@ -10,6 +10,11 @@ weekly=/backups/weekly
 mkdir -p "$daily" "$weekly"
 start=$(date +%s)
 
+# A failed run must not leave its partial dump behind (prune only sees finished *.dump files):
+# remove leftovers of earlier runs, and this run's own on any exit.
+rm -f "$daily"/ucms-*.dump.partial
+trap 'rm -f "$daily/ucms-$stamp.dump.partial"' EXIT
+
 pg_dump -d ucms -Fc -Z 6 -f "$daily/ucms-$stamp.dump.partial"
 pg_restore --list "$daily/ucms-$stamp.dump.partial" > /dev/null
 mv "$daily/ucms-$stamp.dump.partial" "$daily/ucms-$stamp.dump"
