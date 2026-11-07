@@ -145,6 +145,20 @@ scp <user>@<IP>:/tmp/ucms-backup.tgz "D:\Backup\UCMS\"
 
 ## 8. Update versi berikutnya
 
+**Server selalu mengikuti branch `main`** (keputusan PO, 7 Nov). Cara biasa, dari folder checkout git (di server ini `/home/klinika`; di runbook lama `/opt/ucms`):
+
+```bash
+cd /home/klinika/deploy/vps
+sudo bash backup-now.sh
+sudo bash update.sh          # pindah ke main bila perlu, git pull --ff-only, lalu deploy.sh (build ulang)
+# hanya mengubah .env, tanpa kode baru: sudo bash deploy.sh --no-build
+# bila versi baru bermasalah: sudo bash rollback.sh
+```
+
+`update.sh` menolak bila folder ini bukan checkout git, atau bila `main` lokal menyimpang dari GitHub (jangan mengubah file kode langsung di server). Clone pertama kali: `git clone https://github.com/devappsmi/klinika.git`; karena repo private, saat diminta password isi **Personal Access Token** GitHub (akses baca saja). Perubahan baru masuk ke server setelah PR-nya di-merge ke `main`.
+
+Cara lama dengan paket tar (bila server tidak bisa mengakses GitHub):
+
 ```bash
 # paket baru sudah di /tmp
 cd /opt/ucms/deploy/vps

@@ -14,6 +14,27 @@
 
 ---
 
+## 0m. `main` jadi branch utama; server selalu mengikuti `main` — 7 Nov
+
+**Keputusan PO (Firman, 7 Nov):** "jadikan branch main jadi branch utama dan selalu pull dari branch main".
+
+Latar: PR UI (0l) dibuat bertumpuk di atas branch PR lama yang sudah ter-merge, lalu ter-merge *ke branch itu* dan tidak pernah sampai ke `main`; VPS yang mengikuti `main` tetap menampilkan UI lama. Itu kesalahan saya (basis PR tidak dicek ulang).
+
+Keputusan yang saya ambil dan bisa diubah:
+- Branch utama GitHub sudah `main` (dicek); tidak ada yang diubah di setelan repo.
+- Aturan kerja ditulis di `CLAUDE.md` §9: semua PR menuju `main`, mulai dari `main` terbaru, tidak menumpuk PR di branch fitur, branch yang sudah ter-merge tidak dipakai lagi, dan merge ke `main` menunggu Firman.
+- `deploy/vps/update.sh`: satu perintah untuk server (pindah ke `main`, `git pull --ff-only`, `deploy.sh`); menolak bila bukan checkout git atau `main` lokal menyimpang.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Skrip** | `deploy/vps/update.sh`; diuji pada repo sementara: dari branch fitur pindah ke `main`, flag diteruskan ke `deploy.sh`, `main` lokal yang menyimpang ditolak, folder non-git diberi pesan jelas |
+| **Dokumen** | `CLAUDE.md` §3, §7, §9; Runbook §8; `deploy/vps/README.md` (Updating) |
+
+### Belum termasuk
+- Proteksi branch di GitHub (wajib PR sebelum masuk `main`, hapus otomatis branch setelah merge) adalah setelan pemilik repo: Settings → Branches / General; belum diaktifkan.
+- `update.sh` belum dicoba di VPS sungguhan (hanya pada repo sementara).
+
 ## 0l. Tampilan baru bergaya Conca di aplikasi web — 7 Nov
 
 **Keputusan PO (Firman, 7 Nov):** tampilan UI mengikuti gaya referensi "Conca" (template admin Bootstrap); mockup HTML ditinjau dahulu (`docs/design/ucms-conca-mockup.html`, PR 2), lalu "ok untuk diterapkan sekarang". Semua bagian gaya diikuti: warna/font/kartu, sidebar bergrup + topbar, gaya form, mode gelap. Perubahan UI berada di branch dan PR terpisah dari MFA.

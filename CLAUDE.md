@@ -46,12 +46,12 @@ apps/api        NestJS 11 on Fastify · Drizzle (query builder only; SQL-first m
 apps/web        Nuxt 4 + Vuetify 4 SPA (ssr:false) · i18n en + generated pseudo-locale · vitest
 deploy/vps      Docker Compose kit for the development VPS (Caddy, API, web, PostgreSQL 18, backups)
 scripts/        check-tenant-rules.mjs (BR-030/031 guard), audit-gate.mjs, verify-image.sh
-.github/        CI (never run yet: the repo has not been pushed to GitHub)
+.github/        CI (runs on pull requests and on main; first run 7 Nov: web green, API red on 4 IDR-format tests, see the status log)
 ```
 
-- Root: `D:\SOURCE CODE\UCMS` (path has a space — quote it). **Not a git repository yet**: suggest to
-  Firman `git init` + a baseline commit before you change anything (ask first). `_incoming\` holds
-  packages/checksums from earlier sessions and can be deleted when he agrees.
+- Root: `D:\SOURCE CODE\UCMS` (path has a space — quote it). Git: `github.com/devappsmi/klinika`, trunk
+  `main` — read §9 before you branch or open a PR. `_incoming\` holds packages/checksums from earlier
+  sessions and can be deleted when he agrees.
 - `.env` (from `.env.example`) is never committed or packaged.
 
 ## 4. Commands
@@ -135,7 +135,9 @@ node apps/web/scripts/gen-pseudo.mjs            # after every en.json change (CI
   patient data**. Later setup (2): own domain through Traefik on another server
   (`deploy/vps/traefik/ucms.yml`). Images are **built on the VPS** by `deploy.sh`; `rollback.sh` restores
   the previous image (migrations are forward-only).
-- To ship a new version, pack the repo without `node_modules`, `.env`, `dist`, `.nuxt`, `.output`,
+- **Preferred way to ship: the server follows `main`** — `bash deploy/vps/update.sh` (switches to main, `git pull --ff-only`,
+  `deploy.sh`; see §9). The package route below is the older way, kept for a server without git access.
+- To ship a new version by package, pack the repo without `node_modules`, `.env`, `dist`, `.nuxt`, `.output`,
   `.git`, `_incoming`, `_to_delete`, `deploy/vps/backups`, e.g. from the repo root:
   `tar --exclude=node_modules --exclude=.env --exclude=dist --exclude=.nuxt --exclude=.output --exclude=.git --exclude=_incoming --exclude=_to_delete --exclude=backups -czf ..\ucms-deploy-<date>.tar.gz .`
   then on the VPS: `backup-now.sh`, extract to `/opt/ucms`, `deploy.sh`. **The VPS `.env` is not touched by
@@ -172,3 +174,18 @@ tenant, OD-17, OD-18 (due 20 Nov 2026); OD-01 licence model (interim: no licence
 **Before any public release:** G-1…G-9 green, `DATA_EXPORT=on`, final ToS/DPA (`LEGAL_ALLOW_DRAFT=off`),
 `SIGNUP_EMAIL_VERIFICATION=on` with SMTP, WHO licence for ICD-10 (licensing@who.int), penetration test,
 RPO/RTO measured from restore drills.
+
+## 9. Git workflow (decided by the PO, 7 Nov 2026)
+
+- **`main` is the trunk**: GitHub's default branch and the only long-lived branch. The development VPS follows
+  `main` only (`deploy/vps/update.sh`). A feature branch is deployed to the server only for a test Firman asks for.
+- **Always start from the latest `main`**: `git fetch origin main`, then branch from `origin/main` (or reset the
+  session's branch to it). Fetch again before opening a PR and check whether the base moved or an earlier PR was
+  merged meanwhile.
+- **Every PR targets `main`.** Do not stack a PR on another feature branch unless Firman asks; if you must, first
+  check that the base branch is still open and unmerged. (7 Nov: a PR stacked on an already-merged branch was merged
+  *there*, never reached `main`, and the server kept the old UI.)
+- A merged PR's branch is finished: do not push new work on it; restart from `main`.
+- After a merge, confirm the work is on `main` (`git branch -r --contains <commit>`) before telling Firman it can be
+  deployed.
+- Merging into `main` is Firman's decision: open the PR and say so; merge only when he asks.
