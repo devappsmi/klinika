@@ -14,6 +14,42 @@
 
 ---
 
+## 0o. Data master sintetis untuk server development — 7 Nov
+
+**Permintaan PO (Firman, 7 Nov):** "buatkan semua data data master secara sintetis dan langsung masukan ke database".
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Lewat API, bukan SQL langsung.** Skrip masuk sebagai Clinic Administrator dan memakai jalur yang sama dengan layar dan impor master data (FR-ADM-016): isolasi tenant (RLS), validasi, guard database, dan jejak audit tetap berlaku. Menulis SQL langsung akan melewati semua itu (dan audit), jadi tidak dipakai.
+- **Bentuknya skrip yang bisa dijalankan ulang**, bukan data yang sekali dimasukkan: database VPS tidak terjangkau dari sesi saya, dan skrip yang sama bisa dipakai untuk klinik lain/klinik baru. Jalankan ulang hanya menambah yang belum ada (e-mail, kode, nama obat, pasien dengan nama + tanggal lahir yang sama dilewati; pasien dicek dengan pemeriksa duplikat impor itu sendiri).
+- **Isi Indonesia, mata uang IDR** (harga indikatif dalam rupiah); skrip menolak klinik dengan mata uang lain kecuali `--any-currency`.
+- **Semua fiktif:** nama, nomor SIP, penjamin ("(fiktif)"), telepon, alamat; e-mail memakai domain cadangan `.example` sehingga e-mail undangan tidak sampai ke siapa pun. Tanpa NIK (NIK acak bisa kebetulan milik orang sungguhan).
+- **Stok awal hanya dengan `--with-stock`:** penerimaan barang adalah ledger stok yang permanen (tidak bisa dihapus), jadi tidak otomatis. Diterima sebagai apoteker sintetis (izin `pharmacy.stock` tidak dimiliki admin).
+- Semua akun staf baru memakai satu password (`UCMS_SEED_STAFF_PASSWORD`, atau acak dan dicetak **sebelum** akun pertama dibuat).
+- **Pengaman server produksi:** skrip menolak server yang ToS/DPA-nya sudah final (`LEGAL_ALLOW_DRAFT=off`); hanya server development yang menerima draf.
+- Bidan memakai role `doctor` (boleh menandatangani kunjungan ANC) dan mendapat jadwal; telepon diawali `+62 000` (tidak bisa dihubungi); domain e-mail staf wajib domain cadangan.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Skrip** | `scripts/seed-master-data.mjs` (Node 22, tanpa dependensi) + `scripts/seed-master-data/data.mjs` (dataset + PRNG ber-seed). Opsi: `--new-clinic` (daftar klinik baru, isi profil, selesaikan wizard) atau `--clinic <slug>`, `--patients`, `--with-stock`, `--seed`, `--email-domain`, `--dry-run` |
+| **Data** | 15 akun staf (4 dokter termasuk 1 dokter gigi, 3 perawat, 1 bidan, apoteker + asisten, 2 pendaftaran, 2 kasir, 1 manajer) dengan password diganti dari password sementara · 9 praktisi terdaftar (SIP fiktif) · 21 sesi jadwal mingguan (dokter + bidan) · 20 diagnosis ICD-10 favorit per dokter · 42 layanan + harga umum · 6 penjamin + kontrak + 2 daftar harga penjamin (84 tarif) · 69 obat & BMHP + harga · 200 pasien (bawaan), ±30 % terdaftar pada penjamin · opsional stok awal 69 item |
+| **Dokumen** | `README.md` (Synthetic master data), `deploy/vps/README.md` (menjalankan di server dengan kontainer Node sekali pakai) |
+
+Diuji pada API lokal (PostgreSQL 16, `MFA=off`, daftar tanpa e-mail): klinik baru penuh dalam ±12 detik (500 pasien + stok), jalankan ulang tidak menambah apa pun (termasuk penerimaan stok: request id tetap per site), `--dry-run` tidak mengubah data klinik, argumen salah/tidak dikenal dan domain e-mail asli ditolak.
+
+### Review independen
+Subagent baru meninjau kedua berkas skrip (dan kode API yang dipanggil) serta menjalankannya. Temuan dan tindak lanjut:
+- **Tinggi:** password sementara bisa hilang bila run berhenti di antara pembuatan akun dan penggantian password; password staf acak baru dicetak di akhir → kini tiap akun langsung diganti password-nya setelah dibuat (gagal → password sementaranya dicetak), password staf dicek dulu terhadap kebijakan, password acak dicetak sebelum akun pertama dibuat, akun sintetis yang masih berpassword sementara diberi peringatan.
+- **Sedang:** tidak ada pengaman server produksi → ditolak bila ToS final; pendaftaran penjamin hanya untuk pasien baru → dipilih stabil per pasien sintetis dan dilengkapi pada run berikutnya; harga penjamin dari tabel skrip → kini dari harga umum klinik dan hanya untuk layanan sintetis; tanggal lahir ikut tahun berjalan → tahun dasar tetap 2026; parser argumen menerima salah ketik → hanya opsi yang dikenal; `MFA=on` → `--totp` dan pesan jelas untuk password sementara/pendaftaran autentikator.
+- **Rendah, diperbaiki:** peringatan URL `http://` non-lokal, `read -s` di README VPS, domain e-mail hanya domain cadangan, telepon `+62 000`, validasi `--seed`, stok awal sekali saja (request id tetap), jadwal per hari dan sesi bentrok dilewati, kode penjamin tanpa beda huruf besar/kecil, ranitidin diganti lansoprazol, bidan dapat role yang boleh menandatangani.
+- **Dicatat sebagai batasan:** `--dry-run` tetap mencatat login dan audit `data.import_checked`; biaya stok memakai desimal mata uang organisasi (sama dengan site kecuali site mengubahnya).
+
+### Belum termasuk
+- Belum dijalankan di VPS (database VPS tidak terjangkau dari sesi ini); perintahnya ada di `deploy/vps/README.md`.
+- Bukan data transaksi: kunjungan, resep, invoice, janji temu tidak dibuat.
+- Daftar harga penjamin hanya untuk layanan; obat pada daftar penjamin memakai harga umum (perilaku aplikasi).
+- Di server dengan `MFA=on`: admin perlu `--totp`; akun staf baru harus mendaftarkan autentikator sendiri, jadi favorit ICD-10 dan stok awal (sebagai apoteker) tidak bisa dibuat skrip.
+
 ## 0n. Menu Home bergaya dasbor — 7 Nov
 
 **Keputusan PO (Firman, 7 Nov):** "di menu home model UI nya buat seperti ini" (tangkapan layar dasbor analitik: kartu angka berwarna, grafik tren, kartu kecil, daftar metrik).

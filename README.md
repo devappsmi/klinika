@@ -251,6 +251,37 @@ pnpm --filter @ucms/api test    # G-1 / G-2 against your PostgreSQL (uses ucms_t
 pnpm --filter @ucms/web test    # G-7 pseudo-locale / no hard-coded strings
 ```
 
+### Synthetic master data (development and demo only)
+
+`scripts/seed-master-data.mjs` fills one clinic with invented master data so the screens can be
+tried without typing everything in: 15 staff accounts (4 doctors incl. a dentist, 3 nurses, a
+midwife, pharmacist + assistant, 2 front desk, 2 cashiers, a manager), their practitioner
+licences (invented), the doctors' weekly schedules and ICD-10 favourites, 42 services with
+self-pay prices, 6 payers with contracts and 2 payer price lists, 69 drugs and consumables with
+prices, 200 patients (about 30 % enrolled with a payer), and with `--with-stock` an opening
+stock of every drug. Prices are rupiah: the clinic must be in IDR.
+
+It works through the API, signed in as the Clinic Administrator (the pharmacist for the
+stock) — the same path as the screens and the master data import — so tenant isolation,
+validation, the database guards and the audit trail apply; it never writes SQL. A re-run adds
+only what is missing. Names, licences, payers and addresses are invented; phone numbers start
+with `+62 000` (not dialable); e-mail addresses must use a reserved domain (`.example` by
+default), so invitation e-mails reach nobody. It refuses a server whose Terms of Service are
+final (`LEGAL_ALLOW_DRAFT=off`): only development servers accept drafts.
+
+```bash
+# a new clinic (server with SIGNUP_EMAIL_VERIFICATION=off and LEGAL_ALLOW_DRAFT=on)
+UCMS_SEED_PASSWORD='…' node scripts/seed-master-data.mjs --url http://localhost:3001 --new-clinic "Klinik Demo Sehat" --email admin@klinik-demo.example --with-stock
+# an existing clinic, by its sign-in code; --dry-run shows what would be created
+UCMS_SEED_PASSWORD='…' node scripts/seed-master-data.mjs --url http://localhost:3001 --clinic <slug> --email <admin e-mail> --dry-run
+```
+
+The staff accounts get one password (`UCMS_SEED_STAFF_PASSWORD`, or a random one printed before
+the first account is created); keep it: a later `--with-stock` run signs in as the pharmacist
+with it. With `MFA=on` pass the administrator's code with `--totp`. `--help` lists
+every option (`--patients <n>`, `--seed <n>`, `--email-domain`). Never run it against a server
+with real patient data.
+
 ## Development server (one VPS)
 
 OD-14, interim: the application runs on a development VPS with PostgreSQL on the same server.

@@ -193,6 +193,29 @@ bash rollback.sh                   # the previous images again
 Rollback changes the **application only**. Migrations are forward-only and each release's
 schema works with the previous release (expand/contract), so the database stays as it is.
 
+## Synthetic demo data (development server only)
+
+`scripts/seed-master-data.mjs` fills one clinic with invented master data (staff, licences,
+schedules, services and prices, payers, drugs, patients, optionally an opening stock) through
+the API — see "Synthetic master data" in the main README. On the server, without Node
+installed, run it in a throw-away Node container that reaches the proxy on this machine:
+
+```bash
+cd /opt/ucms
+read -rsp 'Admin password: ' UCMS_SEED_PASSWORD; echo; read -rsp 'Demo staff password: ' UCMS_SEED_STAFF_PASSWORD; echo
+export UCMS_SEED_PASSWORD UCMS_SEED_STAFF_PASSWORD      # read -s: the passwords stay out of the shell history
+docker run --rm --network host -e UCMS_SEED_PASSWORD -e UCMS_SEED_STAFF_PASSWORD \
+  -v "$PWD/scripts:/seed:ro" node:22-alpine node /seed/seed-master-data.mjs \
+  --url http://127.0.0.1:8080 --new-clinic "Klinik Demo Sehat" --email admin@klinik-demo.example --with-stock
+```
+
+For an existing clinic use `--clinic <sign-in code> --email <its administrator>` instead of
+`--new-clinic`, and `--dry-run` first. From a PC with Node 22 the same command works with the
+domain (setup 2, HTTPS); `--url http://<server-ip>:8080` (setup 1) works too but sends the
+passwords unencrypted, so prefer running it on the server. The script refuses a server whose
+Terms of Service are final (`LEGAL_ALLOW_DRAFT=off`). **Never on a server with
+real patient data**: the records are permanent like any other (they can be deactivated, not deleted).
+
 ## Backups and restore (gate G-5)
 
 - Every night at `UCMS_BACKUP_HOUR` (default 02:00 Asia/Jakarta): `backups/daily/ucms-<time>.dump`
