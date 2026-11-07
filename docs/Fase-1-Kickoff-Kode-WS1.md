@@ -14,6 +14,33 @@
 
 ---
 
+## 0n. Data master sintetis untuk server development — 7 Nov
+
+**Permintaan PO (Firman, 7 Nov):** "buatkan semua data data master secara sintetis dan langsung masukan ke database".
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Lewat API, bukan SQL langsung.** Skrip masuk sebagai Clinic Administrator dan memakai jalur yang sama dengan layar dan impor master data (FR-ADM-016): isolasi tenant (RLS), validasi, guard database, dan jejak audit tetap berlaku. Menulis SQL langsung akan melewati semua itu (dan audit), jadi tidak dipakai.
+- **Bentuknya skrip yang bisa dijalankan ulang**, bukan data yang sekali dimasukkan: database VPS tidak terjangkau dari sesi saya, dan skrip yang sama bisa dipakai untuk klinik lain/klinik baru. Jalankan ulang hanya menambah yang belum ada (e-mail, kode, nama obat, pasien dengan nama + tanggal lahir yang sama dilewati; pasien dicek dengan pemeriksa duplikat impor itu sendiri).
+- **Isi Indonesia, mata uang IDR** (harga indikatif dalam rupiah); skrip menolak klinik dengan mata uang lain kecuali `--any-currency`.
+- **Semua fiktif:** nama, nomor SIP, penjamin ("(fiktif)"), telepon, alamat; e-mail memakai domain cadangan `.example` sehingga e-mail undangan tidak sampai ke siapa pun. Tanpa NIK (NIK acak bisa kebetulan milik orang sungguhan).
+- **Stok awal hanya dengan `--with-stock`:** penerimaan barang adalah ledger stok yang permanen (tidak bisa dihapus), jadi tidak otomatis. Diterima sebagai apoteker sintetis (izin `pharmacy.stock` tidak dimiliki admin).
+- Semua akun staf baru memakai satu password (`UCMS_SEED_STAFF_PASSWORD`, atau acak dan dicetak di akhir).
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Skrip** | `scripts/seed-master-data.mjs` (Node 22, tanpa dependensi) + `scripts/seed-master-data/data.mjs` (dataset + PRNG ber-seed). Opsi: `--new-clinic` (daftar klinik baru, isi profil, selesaikan wizard) atau `--clinic <slug>`, `--patients`, `--with-stock`, `--seed`, `--email-domain`, `--dry-run` |
+| **Data** | 15 akun staf (4 dokter termasuk 1 dokter gigi, 3 perawat, 1 bidan, apoteker + asisten, 2 pendaftaran, 2 kasir, 1 manajer) dengan password diganti dari password sementara · 9 praktisi terdaftar (SIP fiktif) · 18 sesi jadwal mingguan dokter · 20 diagnosis ICD-10 favorit per dokter · 42 layanan + harga umum · 6 penjamin + kontrak + 2 daftar harga penjamin (84 tarif) · 69 obat & BMHP + harga · 200 pasien (bawaan), ±30 % terdaftar pada penjamin · opsional stok awal 69 item |
+| **Dokumen** | `README.md` (Synthetic master data), `deploy/vps/README.md` (menjalankan di server dengan kontainer Node sekali pakai) |
+
+Diuji pada API lokal (PostgreSQL 16, `MFA=off`, daftar tanpa e-mail): klinik baru penuh dalam ±12 detik (500 pasien + stok), jalankan ulang tidak menambah apa pun, `--dry-run` tidak mengubah apa pun.
+
+### Belum termasuk
+- Belum dijalankan di VPS (database VPS tidak terjangkau dari sesi ini); perintahnya ada di `deploy/vps/README.md`.
+- Bukan data transaksi: kunjungan, resep, invoice, janji temu tidak dibuat.
+- Daftar harga penjamin hanya untuk layanan; obat pada daftar penjamin memakai harga umum (perilaku aplikasi).
+- Di server dengan `MFA=on`, skrip berhenti saat diminta kode autentikator.
+
 ## 0m. `main` jadi branch utama; server selalu mengikuti `main` — 7 Nov
 
 **Keputusan PO (Firman, 7 Nov):** "jadikan branch main jadi branch utama dan selalu pull dari branch main".
