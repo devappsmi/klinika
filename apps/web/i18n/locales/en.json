@@ -2096,7 +2096,41 @@
       "trendMoney": "Invoiced and collected, last 14 days",
       "openReports": "All reports"
     },
-    "site": "Site"
+    "site": "Site",
+    "activity": {
+      "title": "Clinic activity",
+      "moneySubtitle": "Invoiced and collected, last 14 days",
+      "visitsSubtitle": "Visits per day, last 14 days",
+      "money": "Money",
+      "visits": "Visits",
+      "view": "Chart shows",
+      "empty": "No visits or payments in the last 14 days yet. The chart appears once there is activity."
+    },
+    "kpi": {
+      "invoicedMonth": "Invoiced this month",
+      "collectedMonth": "Collected this month",
+      "visitsMonth": "Visits this month",
+      "newPatientsMonth": "New patients this month",
+      "today": "{value} today"
+    },
+    "mini": {
+      "visitsToday": "Visits today",
+      "collectedToday": "Collected today"
+    },
+    "owed": {
+      "title": "Owed to the clinic",
+      "hint": "Finalized invoices of this site that are still unpaid: the patient's part and the payers' claims.",
+      "none": "Nothing outstanding.",
+      "patients": "Patients",
+      "payers": "Payers",
+      "open": "Open the receivables report"
+    },
+    "delta": {
+      "up": "Up {pct}: the last {days} completed days against the {days} before",
+      "down": "Down {pct}: the last {days} completed days against the {days} before",
+      "flat": "No change: the last {days} completed days against the {days} before",
+      "legend": "Change badges compare the last {days} completed days with the {days} before; today is left out because it is still running."
+    }
   },
   "reports": {
     "intro": "Figures from the clinic's own records, in its time zone. A past period always gives the same numbers: a correction or a void is counted on the day it was made.",

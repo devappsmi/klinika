@@ -48,6 +48,38 @@ const clinicalDark = {
   'clinical-queue-inservice': '#4DB6AC',
 };
 
+// Tinted cards on the Home dashboard: `tone-<name>` is the ink (icon, figures), `tone-<name>-surface`
+// the card tint. Blue, cyan, green and violet carry ordinary counts and money; amber and red are
+// reserved for "needs attention" and "problem". Ink on its tint is asserted in test/theme-contrast.spec.ts.
+const tonesLight = {
+  'tone-blue': '#1B4A88',
+  'tone-blue-surface': '#EEF4FF',
+  'tone-cyan': '#075866',
+  'tone-cyan-surface': '#E8FAFB',
+  'tone-green': '#0F5E37',
+  'tone-green-surface': '#EAFAF1',
+  'tone-violet': '#4B32A0',
+  'tone-violet-surface': '#F2EEFF',
+  'tone-amber': '#774000',
+  'tone-amber-surface': '#FFF8E6',
+  'tone-red': '#98211A',
+  'tone-red-surface': '#FDEEEC',
+};
+const tonesDark = {
+  'tone-blue': '#8DB8F5',
+  'tone-blue-surface': '#1B2433',
+  'tone-cyan': '#6FD3E0',
+  'tone-cyan-surface': '#14282B',
+  'tone-green': '#7FD6A5',
+  'tone-green-surface': '#16291F',
+  'tone-violet': '#B9A6FF',
+  'tone-violet-surface': '#241E3D',
+  'tone-amber': '#F2B857',
+  'tone-amber-surface': '#2E2410',
+  'tone-red': '#FF9B93',
+  'tone-red-surface': '#32191A',
+};
+
 export const ucmsLight: ThemeDefinition = {
   dark: false,
   colors: {
@@ -64,6 +96,7 @@ export const ucmsLight: ThemeDefinition = {
     'surface-light': '#F6F6F9',
     'on-surface': '#191822',
     ...clinical,
+    ...tonesLight,
   },
   variables: {
     'border-color': '#191822',
@@ -88,6 +121,7 @@ export const ucmsDark: ThemeDefinition = {
     'surface-light': '#29292B',
     'on-surface': '#F1F1F4',
     ...clinicalDark,
+    ...tonesDark,
   },
 };
 

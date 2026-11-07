@@ -11,7 +11,12 @@ import { TenantContext } from '../tenant/tenant-context.js';
 import { events, paid } from './builders.js';
 import { dayOf, daysOf, inPeriod, num, type Period } from './report-common.js';
 
-export const TREND_DAYS = 14;
+/**
+ * 15 days: the 14 the web draws, plus one more so that the 14 days before today are two whole
+ * weeks (today is the 15th and still running). The web compares week against week, so every
+ * weekday counts the same on both sides.
+ */
+export const TREND_DAYS = 15;
 const DashboardQuery = z.object({ siteId: z.string().uuid().optional() });
 
 /** One row of numbers out of SQL (counts and sums come back as text). */

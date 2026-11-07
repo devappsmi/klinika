@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import type { Dashboard } from '~/composables/useReports';
+import { hasSignal, owedSplit, trendDelta } from '~/utils/home-metrics';
 
 /**
  * Home (FR-ADM-008): today at the site, in the sections the caller's role works in — front
  * desk, my clinical day, pharmacy, cashier — and, for the manager and the administrator, the
  * clinic's figures with a 14-day trend. Counts only: each tile opens the worklist with the names.
+ * Look (Conca-style direction, 7 Nov 2026): tinted figure cards, a trend card with a Money / Visits
+ * switch, "today" cards with a small trend, and the owed balances. Everything drawn comes from
+ * /v1/dashboard: no figure is invented, and a change badge appears only where the 14-day trend
+ * supports it (see utils/home-metrics.ts).
  */
 const { t } = useI18n();
 const auth = useAuth();
@@ -32,15 +37,15 @@ const sections = computed(() => {
   const d = data.value;
   if (!d) return [];
   const n = (v: number) => fmt.value.number(v);
-  const out: { key: string; icon: string; tiles: Tile[] }[] = [];
-  if (d.clinical) out.push({ key: 'clinical', icon: 'mdi-stethoscope', tiles: [
+  const out: { key: string; tiles: Tile[] }[] = [];
+  if (d.clinical) out.push({ key: 'clinical', tiles: [
     { key: 'queueWaiting', value: n(d.clinical.queueWaiting), to: '/queue' },
     { key: 'visitsToday', value: n(d.clinical.visitsToday), to: '/encounters' },
     { key: 'signedToday', value: n(d.clinical.signedToday), to: '/encounters' },
     { key: 'openCharts', value: n(d.clinical.openCharts), to: '/encounters', tone: d.clinical.openCharts > 0 ? 'warning' : undefined },
     { key: 'appointmentsToday', value: n(d.clinical.appointmentsToday), to: '/appointments' },
   ] });
-  if (d.front) out.push({ key: 'front', icon: 'mdi-desk', tiles: [
+  if (d.front) out.push({ key: 'front', tiles: [
     { key: 'appointments', value: n(d.front.appointments), to: '/appointments' },
     { key: 'appointmentsExpected', value: n(d.front.appointmentsExpected), to: '/appointments' },
     { key: 'appointmentsArrived', value: n(d.front.appointmentsArrived), to: '/appointments' },
@@ -50,14 +55,14 @@ const sections = computed(() => {
     { key: 'queueCompleted', value: n(d.front.queueCompleted), to: '/queue' },
     { key: 'patientsRegistered', value: n(d.front.patientsRegistered), to: auth.can('patients.read') ? '/patients' : undefined },
   ] });
-  if (d.pharmacy) out.push({ key: 'pharmacy', icon: 'mdi-mortar-pestle-plus', tiles: [
+  if (d.pharmacy) out.push({ key: 'pharmacy', tiles: [
     { key: 'prescriptionsOpen', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' },
     { key: 'dispensedToday', value: n(d.pharmacy.dispensedToday), to: '/pharmacy?tab=done' },
     { key: 'lowStock', value: n(d.pharmacy.lowStock), to: '/pharmacy?tab=stock&filter=low', tone: d.pharmacy.lowStock > 0 ? 'warning' : undefined },
     { key: 'nearExpiry', value: n(d.pharmacy.nearExpiry), to: '/pharmacy?tab=stock&filter=near_expiry', tone: d.pharmacy.nearExpiry > 0 ? 'warning' : undefined },
     { key: 'expired', value: n(d.pharmacy.expired), to: '/pharmacy?tab=stock&filter=expired', tone: d.pharmacy.expired > 0 ? 'error' : undefined },
   ] });
-  if (d.cashier) out.push({ key: 'cashier', icon: 'mdi-cash-register', tiles: [
+  if (d.cashier) out.push({ key: 'cashier', tiles: [
     { key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' },
     { key: 'drafts', value: n(d.cashier.drafts), to: '/cashier' },
     { key: 'openBalances', value: `${n(d.cashier.openBalances)} · ${money(d.cashier.openBalancesMinor)}`, to: '/cashier' },
@@ -67,7 +72,55 @@ const sections = computed(() => {
   return out;
 });
 
-const trend = computed(() => data.value?.finance?.trend ?? []);
+// ---- tiles of the role sections: an icon per figure, a tint per position; amber / red only for warnings
+const TILE_ICON: Record<string, string> = {
+  queueWaiting: 'mdi-human-queue',
+  visitsToday: 'mdi-stethoscope',
+  signedToday: 'mdi-file-sign',
+  openCharts: 'mdi-file-document-edit-outline',
+  appointmentsToday: 'mdi-calendar-clock',
+  appointments: 'mdi-calendar-clock',
+  appointmentsExpected: 'mdi-calendar-question',
+  appointmentsArrived: 'mdi-calendar-check',
+  noShows: 'mdi-calendar-remove',
+  queueInConsultation: 'mdi-doctor',
+  queueCompleted: 'mdi-check-all',
+  patientsRegistered: 'mdi-account-plus-outline',
+  prescriptionsOpen: 'mdi-prescription',
+  dispensedToday: 'mdi-pill',
+  lowStock: 'mdi-package-down',
+  nearExpiry: 'mdi-timer-sand',
+  expired: 'mdi-calendar-alert',
+  toBill: 'mdi-receipt-text-outline',
+  drafts: 'mdi-file-edit-outline',
+  openBalances: 'mdi-account-cash-outline',
+  collectedToday: 'mdi-cash-multiple',
+  myCollectedToday: 'mdi-cash',
+};
+const CALM_TONES = ['blue', 'cyan', 'green', 'violet'] as const;
+const tileTone = (tile: Tile, i: number) => (tile.tone === 'warning' ? 'amber' : tile.tone === 'error' ? 'red' : CALM_TONES[i % CALM_TONES.length]!);
+
+// The API sends 15 days: the last 14 are drawn; the whole run is what the change badges compare
+// (two completed weeks and today, see utils/home-metrics.ts).
+const TREND_SHOWN = 14;
+const trendAll = computed(() => data.value?.finance?.trend ?? []);
+const trend = computed(() => trendAll.value.slice(-TREND_SHOWN));
+const view = ref<'money' | 'visits'>('money');
+const visitSeries = computed(() => trend.value.map((x) => x.visits));
+// Nothing in the last 14 days: say so, instead of drawing an empty chart.
+const hasActivity = computed(() => hasSignal(trend.value.flatMap((x) => [x.visits, x.invoicedMinor, x.collectedMinor])));
+const invoicedSeries = computed(() => trend.value.map((x) => x.invoicedMinor));
+const collectedSeries = computed(() => trend.value.map((x) => x.collectedMinor));
+const visitDelta = computed(() => trendDelta(trendAll.value.map((x) => x.visits)));
+const invoicedDelta = computed(() => trendDelta(trendAll.value.map((x) => x.invoicedMinor)));
+const collectedDelta = computed(() => trendDelta(trendAll.value.map((x) => x.collectedMinor)));
+const deltaDays = computed(() => visitDelta.value?.days ?? invoicedDelta.value?.days ?? collectedDelta.value?.days);
+const pct = (n: number) => new Intl.NumberFormat(bundle.value.locale, { style: 'percent', maximumFractionDigits: 0 }).format(n / 100);
+// What finalized invoices still have outstanding, split between the patients and the payers.
+const owed = computed(() => {
+  const r = data.value?.finance?.receivables;
+  return r ? owedSplit(r.patientMinor, r.payerMinor) : null;
+});
 const dayLabel = (d: string, i: number) => new Intl.DateTimeFormat(bundle.value.locale, { day: 'numeric', ...(i === 0 || d.endsWith('-01') ? { month: 'short' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
 const trendDays = computed(() => trend.value.map((x, i) => ({ key: x.day, label: dayLabel(x.day, i), tooltip: f.day(x.day) })));
 const visitPoints = computed(() => trend.value.map((x, i) => ({ ...trendDays.value[i]!, value: x.visits })));
@@ -81,79 +134,116 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 
 <template>
   <div class="d-flex align-center flex-wrap ga-3 mb-1">
-    <h1 class="text-h5">{{ t('dashboard.title') }}</h1>
-    <span v-if="data" class="text-body-2 text-medium-emphasis">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></span>
+    <h1>{{ t('dashboard.title') }}</h1>
+    <span v-if="data" class="text-body-medium text-medium-emphasis">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></span>
     <VSpacer />
     <VSelect v-if="mySites.length > 1" :model-value="siteId ?? data?.siteId ?? null" :items="mySites.map((s) => ({ value: s.id, title: s.name }))" :label="t('dashboard.site')" density="compact" variant="outlined" hide-details style="max-width: 220px" data-testid="dash-site" @update:model-value="(v) => (siteId = v)" />
     <VChip v-if="health && (health.status !== 'ok' || !health.db)" color="warning" size="small" prepend-icon="mdi-alert-outline">{{ t('home.status.degraded') }}</VChip>
     <VBtn variant="text" prepend-icon="mdi-refresh" :loading="status === 'pending' && !!data" @click="refresh()">{{ t('actions.refresh') }}</VBtn>
   </div>
-  <p class="text-body-2 text-medium-emphasis mb-4">{{ t('home.welcome', { name: auth.me.value?.displayName ?? '' }) }}</p>
+  <p class="text-body-medium text-medium-emphasis mb-4">{{ t('home.welcome', { name: auth.me.value?.displayName ?? '' }) }}</p>
 
   <VAlert v-if="error && !data" type="error" variant="tonal" :text="t('home.apiUnreachable')" />
   <VSkeletonLoader v-else-if="!data" type="card, card" />
   <template v-else>
     <VAlert v-if="!sections.length && !data.finance" type="info" variant="tonal" class="mb-4" :text="t('dashboard.empty')" />
 
-    <VCard v-for="s in sections" :key="s.key" class="mb-4" :data-testid="`dash-${s.key}`">
-      <VCardTitle class="d-flex align-center text-subtitle-1"><VIcon :icon="s.icon" size="small" class="mr-2" />{{ t(`dashboard.${s.key}.title`) }}</VCardTitle>
-      <VCardText>
-        <VRow dense>
-          <VCol v-for="tile in s.tiles" :key="tile.key" cols="6" sm="4" md="3" lg="">
-            <VCard :to="tile.to" variant="tonal" :color="tile.tone" class="h-100" :data-testid="`dash-${s.key}-${tile.key}`">
-              <VCardText class="py-3">
-                <div class="text-caption">{{ t(`dashboard.${s.key}.${tile.key}`) }}</div>
-                <div class="text-h6 font-weight-medium">{{ tile.value }}</div>
+    <template v-if="data.finance">
+      <div class="d-flex align-center mb-2">
+        <h2 class="text-title-large font-weight-medium">{{ t('dashboard.finance.title') }}</h2>
+        <VSpacer />
+        <VBtn variant="text" size="small" append-icon="mdi-arrow-right" to="/reports" data-testid="dash-open-reports">{{ t('dashboard.finance.openReports') }}</VBtn>
+      </div>
+
+      <p v-if="deltaDays" class="text-body-small text-medium-emphasis mb-2" data-testid="dash-delta-legend">{{ t('dashboard.delta.legend', { days: deltaDays }) }}</p>
+
+      <VRow class="mb-1" data-testid="dash-finance">
+        <VCol cols="12" lg="7">
+          <VCard class="h-100" data-testid="dash-activity">
+            <VCardItem>
+              <VCardTitle>{{ t('dashboard.activity.title') }}</VCardTitle>
+              <VCardSubtitle class="text-wrap">{{ t(view === 'money' ? 'dashboard.activity.moneySubtitle' : 'dashboard.activity.visitsSubtitle') }}</VCardSubtitle>
+              <template #append>
+                <VBtnToggle v-model="view" mandatory color="primary" density="compact" variant="outlined" divided role="group" :aria-label="t('dashboard.activity.view')" data-testid="dash-view">
+                  <VBtn value="money" size="small" :aria-pressed="view === 'money'">{{ t('dashboard.activity.money') }}</VBtn>
+                  <VBtn value="visits" size="small" :aria-pressed="view === 'visits'">{{ t('dashboard.activity.visits') }}</VBtn>
+                </VBtnToggle>
+              </template>
+            </VCardItem>
+            <VCardText>
+              <div class="text-body-small text-medium-emphasis mb-1">{{ t('dashboard.finance.today') }}</div>
+              <div class="d-flex flex-wrap gc-8 gr-3 mb-4">
+                <NuxtLink :to="reportLink('visits')" class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.visits') }}</span><span class="text-headline-small">{{ fmt.number(data.finance.today.visits) }}</span></NuxtLink>
+                <span class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.newPatients') }}</span><span class="text-headline-small">{{ fmt.number(data.finance.today.newPatients) }}</span></span>
+                <NuxtLink :to="reportLink('revenue')" class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.invoiced') }}</span><span class="text-headline-small" data-testid="dash-today-invoiced">{{ money(data.finance.today.invoicedMinor) }}</span></NuxtLink>
+                <NuxtLink :to="reportLink('payments')" class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.collected') }}</span><span class="text-headline-small">{{ money(data.finance.today.collectedMinor) }}</span></NuxtLink>
+              </div>
+              <template v-if="hasActivity">
+                <ReportsLineChart v-if="view === 'money'" :labels="trendDays" :series="moneySeries" :format="money" :axis-format="f.axisMoney" :height="240" :caption="t('dashboard.finance.trendMoney')" />
+                <ReportsColumnChart v-else :points="visitPoints" :format="f.number" :axis-format="f.axisCount" integer :height="240" :caption="t('dashboard.finance.trendVisits')" />
+              </template>
+              <p v-else class="dash-empty text-body-medium text-medium-emphasis" data-testid="dash-activity-empty">{{ t('dashboard.activity.empty') }}</p>
+            </VCardText>
+          </VCard>
+        </VCol>
+
+        <VCol cols="12" lg="5">
+          <div class="d-flex flex-column ga-4 h-100">
+            <div class="d-flex flex-wrap ga-4">
+              <div class="dash-mini">
+                <HomeMetricCard tone="cyan" kind="bars" :value="fmt.number(data.finance.today.visits)" :label="t('dashboard.mini.visitsToday')" :spark="visitSeries" :delta="visitDelta" :to="reportLink('visits')" data-testid="dash-mini-visits" />
+              </div>
+              <div class="dash-mini">
+                <HomeMetricCard tone="green" kind="area" :value="money(data.finance.today.collectedMinor)" :label="t('dashboard.mini.collectedToday')" :spark="collectedSeries" :delta="collectedDelta" :to="reportLink('payments')" data-testid="dash-mini-collected" />
+              </div>
+            </div>
+            <VCard v-if="owed" class="flex-grow-1" data-testid="dash-owed">
+              <VCardItem><VCardTitle>{{ t('dashboard.owed.title') }}</VCardTitle></VCardItem>
+              <VCardText>
+                <div class="text-headline-small font-weight-semibold dash-money">{{ money(owed.total) }}</div>
+                <p class="text-body-medium text-medium-emphasis mt-1">{{ owed.total > 0 ? t('dashboard.owed.hint') : t('dashboard.owed.none') }}</p>
+                <div class="owed-bar mt-3" aria-hidden="true">
+                  <span v-if="owed.patient > 0" class="owed-bar__patient" :style="{ width: `${owed.patientPct}%` }" />
+                  <span v-if="owed.payer > 0" class="owed-bar__payer" :style="{ width: `${owed.payerPct}%` }" />
+                </div>
+                <div class="d-flex flex-wrap gc-6 gr-1 mt-2 text-body-medium">
+                  <span><span class="owed-dot owed-dot--patient" />{{ t('dashboard.owed.patients') }} <strong>{{ money(owed.patient) }}</strong><template v-if="owed.total > 0"> · {{ pct(owed.patientPct) }}</template></span>
+                  <span><span class="owed-dot owed-dot--payer" />{{ t('dashboard.owed.payers') }} <strong>{{ money(owed.payer) }}</strong><template v-if="owed.total > 0"> · {{ pct(owed.payerPct) }}</template></span>
+                </div>
+                <VBtn variant="text" size="small" class="mt-2 ms-n2" append-icon="mdi-arrow-right" :to="reportLink('receivables')">{{ t('dashboard.owed.open') }}</VBtn>
               </VCardText>
             </VCard>
+          </div>
+        </VCol>
+      </VRow>
+
+      <div class="text-body-medium text-medium-emphasis mt-3 mb-2">{{ t('dashboard.finance.month', { from: f.day(data.finance.month.from) }) }}</div>
+      <VRow class="mb-4">
+        <VCol cols="12" sm="6" lg="3">
+          <HomeKpiCard tone="blue" icon="mdi-receipt-text-outline" :value="money(data.finance.month.invoicedMinor)" :label="t('dashboard.kpi.invoicedMonth')" :note="t('dashboard.kpi.today', { value: money(data.finance.today.invoicedMinor) })" :spark="invoicedSeries" :delta="invoicedDelta" :to="reportLink('revenue', 'thisMonth')" data-testid="dash-kpi-invoiced" />
+        </VCol>
+        <VCol cols="12" sm="6" lg="3">
+          <HomeKpiCard tone="green" icon="mdi-cash-multiple" :value="money(data.finance.month.collectedMinor)" :label="t('dashboard.kpi.collectedMonth')" :note="t('dashboard.kpi.today', { value: money(data.finance.today.collectedMinor) })" :spark="collectedSeries" :delta="collectedDelta" :to="reportLink('payments', 'thisMonth')" data-testid="dash-kpi-collected" />
+        </VCol>
+        <VCol cols="12" sm="6" lg="3">
+          <HomeKpiCard tone="cyan" icon="mdi-stethoscope" :value="fmt.number(data.finance.month.visits)" :label="t('dashboard.kpi.visitsMonth')" :note="t('dashboard.kpi.today', { value: fmt.number(data.finance.today.visits) })" :spark="visitSeries" :delta="visitDelta" :to="reportLink('visits', 'thisMonth')" data-testid="dash-kpi-visits" />
+        </VCol>
+        <VCol cols="12" sm="6" lg="3">
+          <HomeKpiCard tone="violet" icon="mdi-account-plus-outline" :value="fmt.number(data.finance.month.newPatients)" :label="t('dashboard.kpi.newPatientsMonth')" :note="t('dashboard.kpi.today', { value: fmt.number(data.finance.today.newPatients) })" :to="auth.can('patients.read') ? '/patients' : undefined" data-testid="dash-kpi-new-patients" />
+        </VCol>
+      </VRow>
+    </template>
+
+    <VCard v-for="s in sections" :key="s.key" class="mb-4" :data-testid="`dash-${s.key}`">
+      <VCardTitle>{{ t(`dashboard.${s.key}.title`) }}</VCardTitle>
+      <VCardText>
+        <VRow dense>
+          <VCol v-for="(tile, i) in s.tiles" :key="tile.key" cols="6" sm="4" md="3" lg="">
+            <HomeKpiCard compact :tone="tileTone(tile, i)" :icon="TILE_ICON[tile.key] ?? 'mdi-chart-box-outline'" :value="tile.value" :label="t(`dashboard.${s.key}.${tile.key}`)" :to="tile.to" :data-testid="`dash-${s.key}-${tile.key}`" />
           </VCol>
         </VRow>
       </VCardText>
     </VCard>
-
-    <template v-if="data.finance">
-      <div class="d-flex align-center mb-2 mt-2">
-        <h2 class="text-subtitle-1 font-weight-medium">{{ t('dashboard.finance.title') }}</h2>
-        <VSpacer />
-        <VBtn variant="text" size="small" append-icon="mdi-arrow-right" to="/reports" data-testid="dash-open-reports">{{ t('dashboard.finance.openReports') }}</VBtn>
-      </div>
-      <VRow dense class="mb-2" data-testid="dash-finance">
-        <VCol cols="12" md="6">
-          <VCard class="h-100">
-            <VCardTitle class="text-subtitle-2 text-medium-emphasis">{{ t('dashboard.finance.today') }}</VCardTitle>
-            <VCardText class="d-flex flex-wrap ga-6">
-              <NuxtLink :to="reportLink('revenue')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.invoiced') }}</span><span class="text-h5" data-testid="dash-today-invoiced">{{ money(data.finance.today.invoicedMinor) }}</span></NuxtLink>
-              <NuxtLink :to="reportLink('payments')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.collected') }}</span><span class="text-h5">{{ money(data.finance.today.collectedMinor) }}</span></NuxtLink>
-              <NuxtLink :to="reportLink('visits')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.visits') }}</span><span class="text-h5">{{ fmt.number(data.finance.today.visits) }}</span></NuxtLink>
-              <span class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.newPatients') }}</span><span class="text-h5">{{ fmt.number(data.finance.today.newPatients) }}</span></span>
-            </VCardText>
-          </VCard>
-        </VCol>
-        <VCol cols="12" md="6">
-          <VCard class="h-100">
-            <VCardTitle class="text-subtitle-2 text-medium-emphasis">{{ t('dashboard.finance.month', { from: f.day(data.finance.month.from) }) }}</VCardTitle>
-            <VCardText class="d-flex flex-wrap ga-6">
-              <NuxtLink :to="reportLink('revenue', 'thisMonth')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.invoiced') }}</span><span class="text-h5">{{ money(data.finance.month.invoicedMinor) }}</span></NuxtLink>
-              <NuxtLink :to="reportLink('payments', 'thisMonth')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.collected') }}</span><span class="text-h5">{{ money(data.finance.month.collectedMinor) }}</span></NuxtLink>
-              <NuxtLink :to="reportLink('visits', 'thisMonth')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.visits') }}</span><span class="text-h5">{{ fmt.number(data.finance.month.visits) }}</span></NuxtLink>
-              <NuxtLink :to="reportLink('receivables')" class="dash-figure"><span class="text-caption">{{ t('dashboard.finance.receivables') }}</span><span class="text-h5">{{ money(data.finance.receivables.patientMinor + data.finance.receivables.payerMinor) }}</span></NuxtLink>
-            </VCardText>
-          </VCard>
-        </VCol>
-        <VCol cols="12" lg="5">
-          <VCard class="h-100">
-            <VCardTitle class="text-subtitle-1">{{ t('dashboard.finance.trendVisits') }}</VCardTitle>
-            <VCardText><ReportsColumnChart :points="visitPoints" :format="f.number" :axis-format="f.axisCount" integer :height="190" :caption="t('dashboard.finance.trendVisits')" /></VCardText>
-          </VCard>
-        </VCol>
-        <VCol cols="12" lg="7">
-          <VCard class="h-100">
-            <VCardTitle class="text-subtitle-1">{{ t('dashboard.finance.trendMoney') }}</VCardTitle>
-            <VCardText><ReportsLineChart :labels="trendDays" :series="moneySeries" :format="money" :axis-format="f.axisMoney" :height="190" :caption="t('dashboard.finance.trendMoney')" /></VCardText>
-          </VCard>
-        </VCol>
-      </VRow>
-    </template>
   </template>
 </template>
 
@@ -165,8 +255,48 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
   text-decoration: none;
   min-width: 120px;
 }
-a.dash-figure:hover .text-h5 {
+a.dash-figure:hover .text-headline-small {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.dash-empty {
+  padding: 32px 0 24px;
+  text-align: center;
+}
+.dash-mini {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.dash-money {
+  overflow-wrap: anywhere;
+}
+.owed-bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+.owed-bar__patient {
+  background: rgb(var(--v-theme-tone-blue));
+  /* A gap between the two segments: blue and violet are close in lightness, so the bar must not rely on hue. */
+  border-inline-end: 2px solid rgb(var(--v-theme-surface));
+  box-sizing: border-box;
+}
+.owed-bar__payer {
+  background: rgb(var(--v-theme-tone-violet));
+}
+.owed-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+}
+.owed-dot--patient {
+  background: rgb(var(--v-theme-tone-blue));
+}
+.owed-dot--payer {
+  background: rgb(var(--v-theme-tone-violet));
 }
 </style>
