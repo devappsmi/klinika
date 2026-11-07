@@ -14,6 +14,64 @@ html {
   font-family: var(--v-font-body);
 }
 
+// ---- Vuetify 3 typography classes, back ----------------------------------------------------
+// Vuetify 4 dropped text-h5, text-h6, text-subtitle-1/2, text-body-1/2, text-caption and text-overline
+// (it ships text-headline-small, text-body-medium, ... instead). The screens use the old names in
+// about 370 places; without them the text fell back to whatever it inherited: a "text-h5" figure came
+// out at 13 px and a "text-caption" at 13 or 15 px depending on its parent.
+// These are the old sizes (24, 20, 16, 14, 16, 14, 12, 12 px). Headings (h1-h6 elements) and card
+// titles are left alone: they have the size they were built and approved with (page titles at the
+// browser's heading size, card titles at 18 px). New code should use the Vuetify 4 names.
+$legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-title)';
+.text-h5#{$legacy-skip} {
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1.334;
+}
+.text-h6#{$legacy-skip} {
+  font-size: 1.3333rem;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.0125em;
+}
+.text-subtitle-1#{$legacy-skip} {
+  font-size: 1.0667rem;
+  font-weight: 400;
+  line-height: 1.75;
+  letter-spacing: 0.0094em;
+}
+.text-subtitle-2#{$legacy-skip} {
+  font-size: 0.9333rem;
+  font-weight: 500;
+  line-height: 1.57;
+  letter-spacing: 0.0071em;
+}
+.text-body-1#{$legacy-skip} {
+  font-size: 1.0667rem;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.0313em;
+}
+.text-body-2#{$legacy-skip} {
+  font-size: 0.9333rem;
+  font-weight: 400;
+  line-height: 1.43;
+  letter-spacing: 0.0179em;
+}
+.text-caption#{$legacy-skip} {
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.66;
+  letter-spacing: 0.0333em;
+}
+.text-overline#{$legacy-skip} {
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 2.66;
+  letter-spacing: 0.1667em;
+  text-transform: uppercase;
+}
+
 // ---- surfaces: soft page, white cards, one accent bar before each card title ---------------
 // (Conca-style direction approved 4 Nov 2026). Tokens live on the theme class so dialogs,
 // which Vuetify renders outside the app root, still get the right values.
