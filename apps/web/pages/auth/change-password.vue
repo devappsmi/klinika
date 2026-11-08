@@ -51,7 +51,7 @@ async function submit() {
         <VTextField v-model="form.confirm" type="password" :label="t('auth.confirmPassword')" autocomplete="new-password" class="mb-4" required />
         <VBtn type="submit" color="primary" block :loading="busy">{{ t('actions.save') }}</VBtn>
       </VForm>
-      <div v-if="!forced" class="text-center mt-4"><NuxtLink to="/account" class="text-body-2">{{ t('actions.back') }}</NuxtLink></div>
+      <div v-if="!forced" class="text-center mt-4"><NuxtLink to="/account" class="ucms-link text-body-2">{{ t('actions.back') }}</NuxtLink></div>
     </VCardText>
   </VCard>
 </template>

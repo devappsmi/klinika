@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** The UCMS mark: a plus on a rounded brand-colour square. Decorative; the name sits beside it. */
-withDefaults(defineProps<{ size?: number }>(), { size: 32 });
+/** The UCMS mark: a plus on a rounded brand-colour square (the UCMS mark of the Sky look). Decorative; the name sits beside it. */
+withDefaults(defineProps<{ size?: number }>(), { size: 40 });
 </script>
 
 <template>
@@ -14,7 +14,7 @@ withDefaults(defineProps<{ size?: number }>(), { size: 32 });
   display: inline-grid;
   place-items: center;
   flex: none;
-  border-radius: 9px;
+  border-radius: 33%;
   background: rgb(var(--v-theme-primary));
   color: rgb(var(--v-theme-on-primary));
 }

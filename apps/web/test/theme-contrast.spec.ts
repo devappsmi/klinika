@@ -38,7 +38,16 @@ describe.each([
     expect(ratio(hex(c['on-primary']!), hex(c.primary!))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(['primary', 'error', 'success', 'info'])('%s is readable as text on cards, the page and its own tonal fill', (key) => {
+  it('the navigation panel: body and medium-emphasis text are readable on it, and the brand colour on the active pill (the card colour)', () => {
+    const panel = hex(c.sidebar!);
+    const ink = hex(c['on-surface']!);
+    const medium = Number(theme.variables?.['medium-emphasis-opacity'] ?? 0.68);
+    expect(ratio(ink, panel), 'ink on panel').toBeGreaterThanOrEqual(7);
+    expect(ratio(blend(ink, panel, medium), panel), 'medium emphasis on panel').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(hex(c.primary!), surface), 'brand on the active pill').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(['primary', 'secondary', 'error', 'success', 'info', 'warning'])('%s is readable as text on cards, the page and its own tonal fill', (key) => {
     const fg = hex(c[key]!);
     expect(ratio(fg, surface), `${key} on card`).toBeGreaterThanOrEqual(4.5);
     expect(ratio(fg, background), `${key} on page`).toBeGreaterThanOrEqual(4.5);

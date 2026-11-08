@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **188/188** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **198/198** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -13,6 +13,53 @@
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
 
 ---
+
+## 0r. Tampilan "Sky" (biru muda), arah D, diterapkan ke aplikasi — 8 Nov
+
+**Keputusan PO (Firman, 8 Nov):** "saya mau redesign UI agar lebih menarik, berikan 3 pilihan", lalu "buatkan design dengan themes warna biru muda" (jadi arah ke-4, D) dan "Saya pilih desain D, terapkan ke aplikasi". Mockup: kanvas artifak "UCMS UI Redesign – 3 Directions" (A Calm Care, B Command Center, C Editorial Clinic, D Sky).
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Hanya tampilan.** Menu, alur, izin, dan API tidak berubah. Layout Patient Shell OD-21 (band pasien + tab, menu mengecil jadi rail) **tetap**; hanya gayanya yang berganti. Dua hal dari mockup D sengaja **tidak** diterapkan karena mengubah tata letak/isi, bukan gaya: kolom profil pasien di kiri, dan banner alergi merah tersendiri (pil alergi di band tetap penanda keselamatan; banner akan menggandakannya). Keduanya bisa jadi slice sendiri bila Anda mau.
+- **Warna.** Merek `#1759B8` (mockup memakai `#1F6FDB`; saya pilih satu tingkat lebih tua agar tetap lolos AA sebagai teks di atas halaman biru muda `#E8F3FF` dan di atas tint-nya sendiri), panel navigasi `#D4E8FC` (token baru `sidebar`), kartu putih berbingkai biru tipis. Kartu peringatan (kuning/merah) tetap berwarna penuh: artinya "perlu perhatian". Mode gelap: varian biru tua; tetap opt-in (terang adalah bawaan).
+- **Font DM Sans** (dibundel lewat `@fontsource-variable/dm-sans`, tanpa CDN) menggantikan Inter sebagai font utama; Inter tetap dibundel hanya sebagai cadangan untuk aksara non-Latin (Cyrillic, Yunani, Vietnam), yang tidak dicakup DM Sans.
+- **Bentuk:** tombol berbentuk pil, kolom isian 14 px, kartu 24 px, tab pasien berbentuk pil. Aksen batang sebelum judul kartu (Conca) dihapus.
+- **Sapaan di Home** mengikuti jam **klinik** (zona waktu site dari `/v1/dashboard`), bukan jam server atau browser. Chip di banner: tiga angka pertama yang relevan dengan peran (menunggu, perlu diserahkan, bagan belum ditandatangani, perlu ditagih, kunjungan hari ini), masing-masing tautan ke daftar kerjanya. Kunci `home.welcome` ("Signed in as ...") diganti kunci `home.hero.*`.
+- Tautan polos (tanpa kelas, mis. "Forgot your password?") kini berwarna merek, bukan biru bawaan browser. Warna manifest PWA ikut diganti.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Tema** | `theme/ucms-theme.ts`: palet terang dan gelap baru, token `sidebar`, token `tone-*` dan klinis disesuaikan (semua tetap lolos AA) |
+| **Gaya global** | `assets/styles/main.scss`, `vuetify-settings.scss`, `plugins/vuetify.ts`: kartu berbingkai, tombol pil (grup tombol tetap satu pil), field pucat, panel navigasi mengambang, top bar di warna halaman dengan kotak cari berbentuk pil, tab pil |
+| **Shell** | `layouts/default.vue`: layar lebar = drawer transparan yang hanya memesan lebar (panel + margin 20 px) dengan panel biru muda di dalamnya; layar sempit = drawer biasa berisi panel yang sama; rail 80 px dipertahankan |
+| **Home** | `pages/index.vue`: banner sapaan biru + chip; `components/home/KpiCard.vue`: kartu putih berikon berwarna (kartu peringatan berwarna penuh); kartu per peran dalam grid `auto-fill` |
+| **Pasien** | `components/clinical/PatientHeader.vue`: avatar berinisial, fakta (MRN, jenis kelamin, usia, tanggal lahir, telepon) sebagai pil, tab pil |
+| **Lain-lain** | `BrandMark` 40 px; `utils/home-metrics.ts` (`hourIn`, `greetingPeriod`); i18n `home.hero.*` (+ pseudo); manifest PWA |
+| **Uji** | `test/theme-contrast.spec.ts` kini 56 uji (panel navigasi, `secondary` dan `warning` sebagai teks); `test/home-metrics.spec.ts` +4 uji sapaan (batas jam, zona waktu klinik, tengah malam, zona tak dikenal). Web 198/198 |
+
+### Cek
+- Web: 198/198 uji, typecheck 0 error TS, pseudo-locale `--check`, `pnpm check:tenant-rules` bersih, build produksi sukses (font DM Sans ikut terbundel).
+- Browser (data seed `scripts/seed-master-data.mjs`, peran dokter dan admin): Home, pasien, farmasi, rincian resep, pengaturan konsen, login, daftar, login platform, dua dialog; terang dan gelap 1440 px, 1024 px (gelap dan pseudo-locale) dan 390 px; tanpa error konsol dan tanpa overflow horizontal.
+
+### Review independen
+Subagent baru meninjau diff (tanpa kesimpulan saya): tanpa masalah kritis; 3 cacat nyata, 6 peringatan, beberapa nit. Semua diperiksa ulang:
+1. **Lencana perubahan menimpa angka pada kartu, dan angka rupiah panjang terjepit** (benar): lencana kini di alur biasa (di bawah label, tetap sesudah angka dan label di DOM), isi kartu turun di bawah ikon bila terlalu sempit, dan empat kartu bulanan menjadi dua per baris sampai layar `xl`. Dilihat di browser pada 1440 / 1200 / 1024 / 390 px dengan respons `/v1/dashboard` sintetis (hanya di browser uji): angka utuh, tanpa overflow.
+2. **Aturan warna tautan polos tidak pernah cocok** (benar; tautan login ternyata berkelas `text-body-2`): diganti kelas `ucms-link` pada 8 tautan teks di layar login, daftar, dan kata sandi; warna terhitung di browser kini `rgb(23, 89, 184)` (sebelumnya biru bawaan).
+3. **DM Sans hanya Latin dan Latin Extended; Inter dulu memuat Cyrillic, Yunani, Vietnam** (benar; keputusan produk): saya ambil yang konservatif, Inter tetap dibundel sebagai cadangan setelah DM Sans (browser hanya mengunduh subset yang dibutuhkan lewat `unicode-range`), jadi tidak ada kemunduran cakupan aksara. Bisa dilepas bila Anda memutuskan hanya Latin.
+4. **Sapaan salah selagi data dimuat** (benar): banner hanya digambar setelah zona waktu klinik diketahui; tanpa data tidak ada banner.
+5. **Chip "Visits today" kehilangan site yang dipilih** (benar): memakai `reportLink('visits')` yang membawa `site`.
+6. **Semua tab menjadi pil lewat default `VBtn`** (benar): `VTab: { rounded: 0 }` di default; band pasien meminta pil sendiri lewat `VDefaultsProvider`. Terukur: tab pasien 999 px, tab Pharmacy 0 px.
+7. **Fokus tab pil sulit terlihat** (benar): cincin fokus 2 px dan ruang untuk cincin di slide group; terukur di browser (`solid 2px`).
+8. **`warning` gagal AA dan tidak diuji** (benar; 3,88:1 pada tint di atas halaman): diubah ke `#8F4C00` dan `warning` masuk uji kontras (lulus terang dan gelap).
+9. **Top bar platform berubah warna** (benar): aturan latar halaman kini hanya untuk layout utama (`ucms-topbar--page`); top bar platform tetap `surface` dengan garis tipis.
+- **Nit diperbaiki:** inisial memakai huruf pertama (`\p{L}`), ikon bila tidak ada huruf; bayangan drawer layar sempit dikembalikan; panel navigasi diberi garis tipis (di mode gelap hanya 1,06:1 terhadap halaman); kunci `dashboard.title` yang tak terpakai dibuang; komentar grup tombol dibetulkan; `.v-tab__slider` redundan dihapus.
+- **Nit tidak diubah:** kotak ikon pada kartu kompak berkontras rendah terhadap latar (dekoratif; ikonnya 6,9:1 atau lebih); nama pengguna kosong akan terbaca "Good morning, " (nama tampil wajib di `/v1/users`, jadi tidak terjadi).
+
+### Belum termasuk
+- Kolom profil pasien di kiri dan banner alergi tersendiri (lihat keputusan di atas).
+- Safari/Firefox dan pembaca layar belum dicek; layar yang butuh data (faktur, kunjungan, resep dengan alergi, laporan berisi angka) tidak semuanya dilihat dengan gaya baru, hanya yang punya data seed.
+- Tab di luar band pasien (mis. tab di Pharmacy) tetap bergaya garis bawah; menyeragamkannya bisa menyusul.
+- Grafik laporan memakai warna seri biru/oranye yang sudah ada (tidak diubah).
 
 ## 0q. Halaman resep farmasi kosong di server http — 8 Nov
 
@@ -804,7 +851,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 188/188
+pnpm --filter @ucms/web test       # harus 198/198
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```

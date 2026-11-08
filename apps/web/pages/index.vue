@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { Dashboard } from '~/composables/useReports';
-import { hasSignal, owedSplit, trendDelta } from '~/utils/home-metrics';
+import { greetingPeriod, hasSignal, hourIn, owedSplit, trendDelta } from '~/utils/home-metrics';
 
 /**
  * Home (FR-ADM-008): today at the site, in the sections the caller's role works in — front
  * desk, my clinical day, pharmacy, cashier — and, for the manager and the administrator, the
  * clinic's figures with a 14-day trend. Counts only: each tile opens the worklist with the names.
- * Look (Conca-style direction, 7 Nov 2026): tinted figure cards, a trend card with a Money / Visits
- * switch, "today" cards with a small trend, and the owed balances. Everything drawn comes from
+ * Look ("Sky", 8 Nov 2026): a blue greeting banner with the figures that wait for the caller, white
+ * figure cards with a tinted icon, a trend card with a Money / Visits switch, "today" cards with a
+ * small trend, and the owed balances. Everything drawn comes from
  * /v1/dashboard: no figure is invented, and a change badge appears only where the 14-day trend
  * supports it (see utils/home-metrics.ts).
  */
@@ -32,6 +33,24 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); });
 
 const f = useReportFormat(computed(() => data.value ?? null));
 const money = (v: number) => f.money(v);
+
+// ---- greeting banner: the clinic's clock decides the greeting; the chips are the figures this role
+// has to act on (first three that exist), each a link to its worklist.
+// The clinic's own clock (from the dashboard answer): the hero is drawn only once it is known, so the greeting never flips.
+const greeting = computed(() => (data.value ? t(`home.hero.${greetingPeriod(hourIn(data.value.timezone))}`, { name: auth.me.value?.displayName ?? '' }) : ''));
+const heroChips = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const n = (v: number) => fmt.value.number(v);
+  const all: { key: string; value: string; to?: string | Record<string, unknown> }[] = [];
+  const waiting = d.front?.queueWaiting ?? d.clinical?.queueWaiting;
+  if (waiting !== undefined) all.push({ key: 'waiting', value: n(waiting), to: '/queue' });
+  if (d.pharmacy) all.push({ key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
+  if (d.clinical) all.push({ key: 'chartsToSign', value: n(d.clinical.openCharts), to: '/encounters' });
+  if (d.cashier) all.push({ key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' });
+  if (d.finance) all.push({ key: 'visitsToday', value: n(d.finance.today.visits), to: reportLink('visits') });
+  return all.slice(0, 3);
+});
 type Tile = { key: string; value: string; to?: string; tone?: 'warning' | 'error' };
 const sections = computed(() => {
   const d = data.value;
@@ -133,15 +152,25 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 </script>
 
 <template>
-  <div class="d-flex align-center flex-wrap ga-3 mb-1">
-    <h1>{{ t('dashboard.title') }}</h1>
-    <span v-if="data" class="text-body-medium text-medium-emphasis">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></span>
-    <VSpacer />
+  <div class="d-flex align-center flex-wrap justify-end ga-3 mb-3">
     <VSelect v-if="mySites.length > 1" :model-value="siteId ?? data?.siteId ?? null" :items="mySites.map((s) => ({ value: s.id, title: s.name }))" :label="t('dashboard.site')" density="compact" variant="outlined" hide-details style="max-width: 220px" data-testid="dash-site" @update:model-value="(v) => (siteId = v)" />
     <VChip v-if="health && (health.status !== 'ok' || !health.db)" color="warning" size="small" prepend-icon="mdi-alert-outline">{{ t('home.status.degraded') }}</VChip>
     <VBtn variant="text" prepend-icon="mdi-refresh" :loading="status === 'pending' && !!data" @click="refresh()">{{ t('actions.refresh') }}</VBtn>
   </div>
-  <p class="text-body-medium text-medium-emphasis mb-4">{{ t('home.welcome', { name: auth.me.value?.displayName ?? '' }) }}</p>
+
+  <section v-if="data" class="home-hero" data-testid="home-hero">
+    <div class="home-hero__text">
+      <div class="home-hero__date">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></div>
+      <h1 class="home-hero__title">{{ greeting }}</h1>
+      <p class="home-hero__lead">{{ t('home.hero.lead') }}</p>
+    </div>
+    <div v-if="heroChips.length" class="home-hero__chips">
+      <NuxtLink v-for="c in heroChips" :key="c.key" :to="c.to" class="home-hero__chip" :data-testid="`hero-${c.key}`">
+        <strong>{{ c.value }}</strong>
+        <span>{{ t(`home.hero.${c.key}`) }}</span>
+      </NuxtLink>
+    </div>
+  </section>
 
   <VAlert v-if="error && !data" type="error" variant="tonal" :text="t('home.apiUnreachable')" />
   <VSkeletonLoader v-else-if="!data" type="card, card" />
@@ -219,16 +248,16 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 
       <div class="text-body-medium text-medium-emphasis mt-3 mb-2">{{ t('dashboard.finance.month', { from: f.day(data.finance.month.from) }) }}</div>
       <VRow class="mb-4">
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="blue" icon="mdi-receipt-text-outline" :value="money(data.finance.month.invoicedMinor)" :label="t('dashboard.kpi.invoicedMonth')" :note="t('dashboard.kpi.today', { value: money(data.finance.today.invoicedMinor) })" :spark="invoicedSeries" :delta="invoicedDelta" :to="reportLink('revenue', 'thisMonth')" data-testid="dash-kpi-invoiced" />
         </VCol>
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="green" icon="mdi-cash-multiple" :value="money(data.finance.month.collectedMinor)" :label="t('dashboard.kpi.collectedMonth')" :note="t('dashboard.kpi.today', { value: money(data.finance.today.collectedMinor) })" :spark="collectedSeries" :delta="collectedDelta" :to="reportLink('payments', 'thisMonth')" data-testid="dash-kpi-collected" />
         </VCol>
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="cyan" icon="mdi-stethoscope" :value="fmt.number(data.finance.month.visits)" :label="t('dashboard.kpi.visitsMonth')" :note="t('dashboard.kpi.today', { value: fmt.number(data.finance.today.visits) })" :spark="visitSeries" :delta="visitDelta" :to="reportLink('visits', 'thisMonth')" data-testid="dash-kpi-visits" />
         </VCol>
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="violet" icon="mdi-account-plus-outline" :value="fmt.number(data.finance.month.newPatients)" :label="t('dashboard.kpi.newPatientsMonth')" :note="t('dashboard.kpi.today', { value: fmt.number(data.finance.today.newPatients) })" :to="auth.can('patients.read') ? '/patients' : undefined" data-testid="dash-kpi-new-patients" />
         </VCol>
       </VRow>
@@ -237,17 +266,84 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
     <VCard v-for="s in sections" :key="s.key" class="mb-4" :data-testid="`dash-${s.key}`">
       <VCardTitle>{{ t(`dashboard.${s.key}.title`) }}</VCardTitle>
       <VCardText>
-        <VRow dense>
-          <VCol v-for="(tile, i) in s.tiles" :key="tile.key" cols="6" sm="4" md="3" lg="">
-            <HomeKpiCard compact :tone="tileTone(tile, i)" :icon="TILE_ICON[tile.key] ?? 'mdi-chart-box-outline'" :value="tile.value" :label="t(`dashboard.${s.key}.${tile.key}`)" :to="tile.to" :data-testid="`dash-${s.key}-${tile.key}`" />
-          </VCol>
-        </VRow>
+        <div class="dash-tiles">
+          <HomeKpiCard v-for="(tile, i) in s.tiles" :key="tile.key" compact :tone="tileTone(tile, i)" :icon="TILE_ICON[tile.key] ?? 'mdi-chart-box-outline'" :value="tile.value" :label="t(`dashboard.${s.key}.${tile.key}`)" :to="tile.to" :data-testid="`dash-${s.key}-${tile.key}`" />
+        </div>
       </VCardText>
     </VCard>
   </template>
 </template>
 
 <style scoped>
+.home-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 32px;
+  margin-bottom: 24px;
+  padding: 32px 36px;
+  border-radius: 28px;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+.home-hero__text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.home-hero__date {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.home-hero__title {
+  margin: 6px 0 0;
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.home-hero__lead {
+  margin: 10px 0 0;
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+.home-hero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.home-hero__chip {
+  min-width: 112px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
+  text-decoration: none;
+}
+.home-hero__chip strong {
+  display: block;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.home-hero__chip span {
+  font-size: 0.85rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.home-hero__chip:hover {
+  box-shadow: var(--ucms-pop-shadow);
+}
+.home-hero__chip:focus-visible {
+  outline: 3px solid rgb(var(--v-theme-surface));
+  outline-offset: 2px;
+}
+.dash-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
 .dash-figure {
   display: flex;
   flex-direction: column;

@@ -2,11 +2,13 @@
 // is layered in (OD-20) its settings replace this file, including the 5 Vuetify-4 SCSS
 // fixes documented in ADR-002 (switch track px, shadow opacities, elevation mixin).
 //
-// 'xl' corners are 16 px (Vuetify's default is 24 px): cards use it (plugins/vuetify.ts).
+// "Sky" look (8 Nov 2026): 'xl' corners are 24 px (cards, like Vuetify's own default) and 'lg' 14 px
+// (text fields); buttons are pills (plugins/vuetify.ts).
 @use 'vuetify/settings' with (
   $button-text-transform: none,
-  $card-title-font-size: 1.2rem,
+  $card-title-font-size: 1.3rem,
   $rounded: (
-    'xl': 16px,
+    'xl': 24px,
+    'lg': 14px,
   )
 );

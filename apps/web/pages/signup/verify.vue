@@ -110,7 +110,7 @@ async function resend() {
           <VTextField v-model="resendEmail" type="email" :label="t('auth.email')" class="mb-3" />
           <VBtn type="submit" variant="tonal" block :disabled="!resendEmail">{{ t('signup.resend') }}</VBtn>
         </VForm>
-        <div class="text-center mt-4 text-body-2"><NuxtLink to="/signup">{{ t('signup.startOver') }}</NuxtLink></div>
+        <div class="text-center mt-4 text-body-2"><NuxtLink class="ucms-link" to="/signup">{{ t('signup.startOver') }}</NuxtLink></div>
       </template>
     </VCardText>
   </VCard>

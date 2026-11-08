@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * A tinted figure card for the Home dashboard: icon, optional change badge, the figure, its
- * label, and (full size) a footnote with a small trend line. With `to` the whole card is a link
- * to the worklist or report the figure comes from. `compact` drops the footer for plain counts.
+ * A figure card for the Home dashboard ("Sky" look): a tinted icon on the left, the figure and its
+ * label, an optional change badge, and (full size) a footnote with a small trend line. A card in
+ * amber or red is tinted all over: those two tones mean "needs attention". With `to` the whole card
+ * is a link to the worklist or report the figure comes from. `compact` drops the footer for plain counts.
  */
 import { hasSignal } from '~/utils/home-metrics';
 
@@ -29,17 +30,17 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
 
 <template>
   <component :is="to ? NuxtLink : 'div'" v-bind="to ? { to } : {}" class="kpi" :class="[`kpi--${tone}`, { 'kpi--compact': compact, 'kpi--link': !!to }]">
-    <div class="kpi__top">
-      <span class="kpi__icon" aria-hidden="true"><VIcon :icon="icon" /></span>
+    <span class="kpi__icon" aria-hidden="true"><VIcon :icon="icon" /></span>
+    <div class="kpi__main">
+      <div class="kpi__value">{{ value }}</div>
+      <div class="kpi__label">{{ label }}</div>
+      <!-- After the figure and its label in the DOM, so a screen reader reads the figure first. -->
+      <HomeDeltaBadge v-if="delta" class="kpi__delta" :pct="delta.pct" :days="delta.days" :good-when="goodWhen" />
+      <div v-if="!compact && (note || showSpark)" class="kpi__foot">
+        <span class="kpi__note">{{ note }}</span>
+        <span v-if="showSpark" class="kpi__spark"><HomeSparkline :values="spark!" kind="line" :width="72" :height="28" /></span>
+      </div>
     </div>
-    <div class="kpi__value">{{ value }}</div>
-    <div class="kpi__label">{{ label }}</div>
-    <div v-if="!compact && (note || showSpark)" class="kpi__foot">
-      <span class="kpi__note">{{ note }}</span>
-      <span v-if="showSpark" class="kpi__spark"><HomeSparkline :values="spark!" kind="line" :width="72" :height="28" /></span>
-    </div>
-    <!-- Last in the DOM so a screen reader reads the figure first; placed top-right by CSS. -->
-    <HomeDeltaBadge v-if="delta" class="kpi__delta" :pct="delta.pct" :days="delta.days" :good-when="goodWhen" />
   </component>
 </template>
 
@@ -49,14 +50,15 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   --tone: var(--v-theme-tone-blue);
   --tone-surface: var(--v-theme-tone-blue-surface);
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-wrap: wrap; /* the text drops under the icon when a long figure (money) needs the width */
+  align-items: flex-start;
+  gap: 12px 14px;
   height: 100%;
-  padding: 16px 18px;
-  border: 1px solid rgba(var(--tone), 0.16);
-  border-radius: 16px;
-  background: rgb(var(--tone-surface));
-  color: rgb(var(--tone));
+  padding: 18px 20px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 22px;
+  background: rgb(var(--v-theme-surface));
+  color: rgb(var(--v-theme-on-surface));
   text-decoration: none;
 }
 .kpi--cyan {
@@ -71,60 +73,79 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   --tone: var(--v-theme-tone-violet);
   --tone-surface: var(--v-theme-tone-violet-surface);
 }
+/* Amber and red mean "needs attention": the whole card is tinted, not just the icon. */
 .kpi--amber {
   --tone: var(--v-theme-tone-amber);
   --tone-surface: var(--v-theme-tone-amber-surface);
+  border-color: rgba(var(--tone), 0.3);
+  background: rgb(var(--tone-surface));
+  color: rgb(var(--tone));
 }
 .kpi--red {
   --tone: var(--v-theme-tone-red);
   --tone-surface: var(--v-theme-tone-red-surface);
+  border-color: rgba(var(--tone), 0.3);
+  background: rgb(var(--tone-surface));
+  color: rgb(var(--tone));
+}
+.kpi--amber .kpi__label,
+.kpi--red .kpi__label,
+.kpi--amber .kpi__foot,
+.kpi--red .kpi__foot {
+  color: rgba(var(--tone), 0.85);
 }
 .kpi--link:hover {
-  box-shadow: 0 2px 10px rgba(var(--tone), 0.2);
+  box-shadow: var(--ucms-pop-shadow);
 }
 .kpi--link:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 2px;
 }
-.kpi__top {
-  display: flex;
-  align-items: center;
-  margin-bottom: 8px;
-}
 .kpi__delta {
-  position: absolute;
-  top: 16px;
-  inset-inline-end: 18px;
+  margin-top: 8px;
 }
 .kpi__icon {
   display: inline-grid;
+  flex: none;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: rgb(var(--tone-surface));
+  color: rgb(var(--tone));
+  font-size: 1.5rem;
+}
+.kpi--amber .kpi__icon,
+.kpi--red .kpi__icon {
   background: rgba(var(--tone), 0.12);
 }
+.kpi__main {
+  flex: 1 1 170px;
+  min-width: 0;
+}
 .kpi__value {
-  font-size: 1.75rem;
-  font-weight: 600;
+  font-size: 1.85rem;
+  font-weight: 700;
   line-height: 1.15;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .kpi__label {
-  color: rgba(var(--tone), 0.85);
+  margin-top: 2px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-size: 0.95rem;
+  font-weight: 500;
 }
 .kpi__foot {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid rgba(var(--tone), 0.16);
-  color: rgba(var(--tone), 0.85);
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-size: 0.85rem;
 }
 .kpi__spark {
@@ -134,22 +155,26 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   color: rgb(var(--tone));
 }
 .kpi--compact {
-  gap: 2px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgb(var(--v-theme-surface-light));
 }
-.kpi--compact .kpi__top {
-  margin-bottom: 4px;
-}
-.kpi--compact .kpi__delta {
-  top: 12px;
-  inset-inline-end: 14px;
+.kpi--compact.kpi--amber,
+.kpi--compact.kpi--red {
+  background: rgb(var(--tone-surface));
 }
 .kpi--compact .kpi__icon {
-  width: 32px;
-  height: 32px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 1.25rem;
+}
+.kpi--compact .kpi__main {
+  flex-basis: 100px;
 }
 .kpi--compact .kpi__value {
-  font-size: 1.45rem;
+  font-size: 1.5rem;
 }
 .kpi--compact .kpi__label {
   font-size: 0.875rem;

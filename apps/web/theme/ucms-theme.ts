@@ -1,13 +1,14 @@
 import type { ThemeDefinition } from 'vuetify';
 
 /**
- * UCMS theme tokens (ADR-002 §6). The look follows the Conca-style direction approved by the
- * PO (4 Nov 2026): indigo brand, soft grey page, white cards, Inter. The values are recreated
- * here; nothing of the reference template is copied.
+ * UCMS theme tokens (ADR-002 §6). The look is the "Sky" direction chosen by the PO (8 Nov 2026,
+ * option D of the redesign mockups): light-blue page, a pale-blue sidebar panel, white cards, a
+ * blue brand colour, DM Sans. It replaces the Conca-style indigo look of 4 Nov 2026. Values are
+ * our own; nothing of a third-party template is copied.
  *
  * The 12 clinical tokens below are semantics, not brand or status colours: screens reference
  * them by name and they must not depend on the component library (ADR-002 §5). Only the
- * patient band follows the brand (an indigo tint); the others keep their meaning.
+ * patient band follows the brand (a blue tint); the others keep their meaning.
  *
  * test/theme-contrast.spec.ts asserts WCAG AA (4.5:1) for: the brand and status colours as
  * text on cards, the page and their own tonal fill (Vuetify's 12 % tint); brand colour on the
@@ -17,17 +18,17 @@ import type { ThemeDefinition } from 'vuetify';
 const clinical = {
   // Clinical semantics — not status colours. See UCMS Theme Spec.
   'clinical-allergy': '#B3261E',
-  'clinical-allergy-surface': '#FDECEA',
-  'clinical-alert': '#9A5B00',
-  'clinical-alert-surface': '#FFF4E0',
+  'clinical-allergy-surface': '#FDE8E6',
+  'clinical-alert': '#8A4B00',
+  'clinical-alert-surface': '#FFF1CF',
   'clinical-vital-normal': '#2E7D32',
   'clinical-vital-abnormal': '#C23C10',
-  'clinical-draft': '#6D6F7A',
+  'clinical-draft': '#5B6B80',
   'clinical-signed': '#1B5E20',
   'clinical-amended': '#5E35B1',
-  'clinical-patient-band': '#EFEDFF',
+  'clinical-patient-band': '#DCEBFD',
   'clinical-queue-waiting': '#0277BD',
-  // Teal on purpose: "in service" must not read as the (indigo) brand colour.
+  // Teal on purpose: "in service" must not read as the (blue) brand colour.
   'clinical-queue-inservice': '#11726A',
 };
 
@@ -40,10 +41,10 @@ const clinicalDark = {
   'clinical-alert-surface': '#3A2A10',
   'clinical-vital-normal': '#66BB6A',
   'clinical-vital-abnormal': '#FF8A65',
-  'clinical-draft': '#A3A5B0',
+  'clinical-draft': '#A9B7CA',
   'clinical-signed': '#81C784',
   'clinical-amended': '#B39DDB',
-  'clinical-patient-band': '#23213F',
+  'clinical-patient-band': '#172A47',
   'clinical-queue-waiting': '#4FC3F7',
   'clinical-queue-inservice': '#4DB6AC',
 };
@@ -52,28 +53,28 @@ const clinicalDark = {
 // the card tint. Blue, cyan, green and violet carry ordinary counts and money; amber and red are
 // reserved for "needs attention" and "problem". Ink on its tint is asserted in test/theme-contrast.spec.ts.
 const tonesLight = {
-  'tone-blue': '#1B4A88',
-  'tone-blue-surface': '#EEF4FF',
-  'tone-cyan': '#075866',
-  'tone-cyan-surface': '#E8FAFB',
-  'tone-green': '#0F5E37',
-  'tone-green-surface': '#EAFAF1',
-  'tone-violet': '#4B32A0',
-  'tone-violet-surface': '#F2EEFF',
+  'tone-blue': '#134C98',
+  'tone-blue-surface': '#DCEBFD',
+  'tone-cyan': '#0B5560',
+  'tone-cyan-surface': '#D8F3F7',
+  'tone-green': '#0A5E32',
+  'tone-green-surface': '#DDF5EA',
+  'tone-violet': '#3232A0',
+  'tone-violet-surface': '#E3E8FF',
   'tone-amber': '#774000',
-  'tone-amber-surface': '#FFF8E6',
-  'tone-red': '#98211A',
-  'tone-red-surface': '#FDEEEC',
+  'tone-amber-surface': '#FFF1CF',
+  'tone-red': '#8F1D14',
+  'tone-red-surface': '#FDE8E6',
 };
 const tonesDark = {
   'tone-blue': '#8DB8F5',
-  'tone-blue-surface': '#1B2433',
+  'tone-blue-surface': '#16233A',
   'tone-cyan': '#6FD3E0',
-  'tone-cyan-surface': '#14282B',
+  'tone-cyan-surface': '#13292E',
   'tone-green': '#7FD6A5',
-  'tone-green-surface': '#16291F',
+  'tone-green-surface': '#15291F',
   'tone-violet': '#B9A6FF',
-  'tone-violet-surface': '#241E3D',
+  'tone-violet-surface': '#221F3F',
   'tone-amber': '#F2B857',
   'tone-amber-surface': '#2E2410',
   'tone-red': '#FF9B93',
@@ -83,24 +84,26 @@ const tonesDark = {
 export const ucmsLight: ThemeDefinition = {
   dark: false,
   colors: {
-    // Reference indigo is #5F4AFE; this is a hair deeper so it also passes AA on a tonal tint of the page.
-    primary: '#5842F2',
+    // Deep enough to carry white text and to stay readable as text on the light-blue page and on its own tint.
+    primary: '#1759B8',
     'on-primary': '#FFFFFF',
-    secondary: '#5A5965',
-    success: '#157038',
-    info: '#02689F',
-    warning: '#C77700',
-    error: '#B3261E',
-    background: '#F4F4F7',
+    secondary: '#3D5C80',
+    success: '#0B6B3A',
+    info: '#0B5FA5',
+    warning: '#8F4C00',
+    error: '#A8211B',
+    background: '#E8F3FF',
     surface: '#FFFFFF',
-    'surface-light': '#F6F6F9',
-    'on-surface': '#191822',
+    'surface-light': '#F1F7FE',
+    'on-surface': '#0F2A47',
+    // The navigation panel (floats on the page, layouts/default.vue).
+    sidebar: '#D4E8FC',
     ...clinical,
     ...tonesLight,
   },
   variables: {
-    'border-color': '#191822',
-    'border-opacity': 0.1,
+    'border-color': '#1759B8',
+    'border-opacity': 0.16,
     'high-emphasis-opacity': 0.9,
     'medium-emphasis-opacity': 0.68,
   },
@@ -109,17 +112,18 @@ export const ucmsLight: ThemeDefinition = {
 export const ucmsDark: ThemeDefinition = {
   dark: true,
   colors: {
-    primary: '#9A8CFF',
-    'on-primary': '#14123A',
-    secondary: '#A9A8B6',
+    primary: '#7DB3F5',
+    'on-primary': '#07213F',
+    secondary: '#A9BCD6',
     success: '#4CC884',
-    info: '#4FC3F7',
+    info: '#6CC4F5',
     warning: '#FFB74D',
-    error: '#EF9A9A',
-    background: '#161618',
-    surface: '#1F1F21',
-    'surface-light': '#29292B',
-    'on-surface': '#F1F1F4',
+    error: '#F2A3A0',
+    background: '#0B1524',
+    surface: '#122036',
+    'surface-light': '#1A2B45',
+    'on-surface': '#E8F0FB',
+    sidebar: '#0F1B2E',
     ...clinicalDark,
     ...tonesDark,
   },
