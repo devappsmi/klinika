@@ -95,3 +95,23 @@ export function barRects(values: number[], w: number, h: number, gap = 3): { x: 
     return { x: i * (bw + gap), y: h - bh, w: bw, h: bh };
   });
 }
+
+/**
+ * The hour (0-23) it is now at a site, in the site's own time zone: the greeting follows the clinic's
+ * clock, not the server's or the browser's. Falls back to the browser's hour for a zone this runtime
+ * does not know.
+ */
+export function hourIn(timeZone: string, now: Date = new Date()): number {
+  try {
+    return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone }).format(now));
+  } catch {
+    return now.getHours();
+  }
+}
+
+/** Which greeting fits an hour: before noon, until 18:00, then evening. */
+export function greetingPeriod(hour: number): 'morning' | 'afternoon' | 'evening' {
+  if (hour < 12) return 'morning';
+  if (hour < 18) return 'afternoon';
+  return 'evening';
+}

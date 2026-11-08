@@ -68,7 +68,17 @@
     },
     "phase1Title": "Phase 1 — Platform Foundation",
     "phase1Body": "Tenant isolation, identity, audit, configuration and self-service sign-up are being built. No patient data yet.",
-    "welcome": "Signed in as {name}"
+    "hero": {
+      "morning": "Good morning, {name}",
+      "afternoon": "Good afternoon, {name}",
+      "evening": "Good evening, {name}",
+      "lead": "Here is how the clinic is doing today.",
+      "waiting": "Waiting",
+      "toDispense": "To dispense",
+      "chartsToSign": "Charts to sign",
+      "toBill": "To bill",
+      "visitsToday": "Visits today"
+    }
   },
   "auth": {
     "signIn": "Sign in",

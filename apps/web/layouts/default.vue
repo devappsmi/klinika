@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * Application shell (Conca-style direction, 4 Nov 2026): a grouped sidebar that folds into an
- * icon rail, a 60 px top bar with patient search, and a drawer on narrow screens. The rail
- * keeps the "02 Patient Shell" behaviour (Arah-Design-UI): see `inPatient` below.
+ * Application shell ("Sky" look, 8 Nov 2026): a grouped navigation panel that floats on the
+ * light-blue page and folds into an icon rail, a 72 px top bar with a patient-search pill, and a
+ * drawer on narrow screens. The rail keeps the "02 Patient Shell" behaviour (Arah-Design-UI):
+ * see `inPatient` below.
  */
 import { useDisplay } from 'vuetify';
 
@@ -92,35 +93,38 @@ async function markRead(id: string) {
 </script>
 
 <template>
-  <VNavigationDrawer :model-value="mdAndUp || drawer" class="ucms-nav" :rail="isRail" :permanent="mdAndUp" :temporary="!mdAndUp" rail-width="80" width="275" border="e" :aria-label="t('nav.main')" @update:model-value="(v) => (drawer = v)">
-    <div class="d-flex align-center ga-3 px-5" style="height: 60px">
-      <BrandMark />
-      <span v-if="!isRail" class="text-h6 font-weight-semibold">{{ t('app.name') }}</span>
-    </div>
-    <VDivider />
-    <VList nav density="comfortable" class="px-3 py-2">
-      <template v-for="sec in sections" :key="sec.key ?? 'top'">
-        <template v-if="sec.key">
-          <VListSubheader v-if="!isRail">{{ t(`nav.groups.${sec.key}`) }}</VListSubheader>
-          <VDivider v-else class="my-2" />
-        </template>
-        <VTooltip v-for="item in sec.items" :key="item.to" :text="t(item.label)" location="end" :disabled="!isRail">
-          <template #activator="{ props: tip }">
-            <VListItem v-bind="tip" :to="item.to" :prepend-icon="item.icon" :title="t(item.label)" :active="item.to === activeTo" />
+  <!-- Wide screens: a transparent drawer reserves the width (panel + 20 px margin all round) and the pale-blue panel
+       floats in it. Narrow screens: an ordinary drawer holding the same panel. -->
+  <VNavigationDrawer :model-value="mdAndUp || drawer" class="ucms-nav" :class="{ 'ucms-nav--floating': mdAndUp }" :rail="isRail" :permanent="mdAndUp" :temporary="!mdAndUp" :rail-width="120" :width="mdAndUp ? 295 : 275" :aria-label="t('nav.main')" @update:model-value="(v) => (drawer = v)">
+    <div class="ucms-nav__panel">
+      <div class="d-flex align-center ga-3 px-5 pt-5 pb-3">
+        <BrandMark />
+        <span v-if="!isRail" class="text-title-large font-weight-bold">{{ t('app.name') }}</span>
+      </div>
+      <VList nav density="comfortable" class="px-3 py-2">
+        <template v-for="sec in sections" :key="sec.key ?? 'top'">
+          <template v-if="sec.key">
+            <VListSubheader v-if="!isRail">{{ t(`nav.groups.${sec.key}`) }}</VListSubheader>
+            <VDivider v-else class="my-2" />
           </template>
-        </VTooltip>
-      </template>
-    </VList>
+          <VTooltip v-for="item in sec.items" :key="item.to" :text="t(item.label)" location="end" :disabled="!isRail">
+            <template #activator="{ props: tip }">
+              <VListItem v-bind="tip" :to="item.to" :prepend-icon="item.icon" :title="t(item.label)" :active="item.to === activeTo" />
+            </template>
+          </VTooltip>
+        </template>
+      </VList>
+    </div>
   </VNavigationDrawer>
 
-  <VAppBar flat height="60" class="ucms-topbar">
+  <VAppBar flat height="72" class="ucms-topbar">
     <VAppBarNavIcon :aria-label="t('nav.toggle')" @click="toggleNav" />
     <VTextField
       v-if="canSearchPatients"
       v-model="search"
       class="ucms-topsearch ml-1"
       type="search"
-      density="compact"
+      density="comfortable"
       hide-details
       single-line
       prepend-inner-icon="mdi-magnify"

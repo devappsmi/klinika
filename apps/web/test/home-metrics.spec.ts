@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areaPath, barRects, deltaParts, hasSignal, isFlat, linePath, owedSplit, sparkPoints, trendDelta } from '../utils/home-metrics';
+import { areaPath, barRects, deltaParts, greetingPeriod, hasSignal, hourIn, isFlat, linePath, owedSplit, sparkPoints, trendDelta } from '../utils/home-metrics';
 
 describe('trendDelta', () => {
   // 15 days like the API sends: the last one is today, still running.
@@ -128,5 +128,31 @@ describe('what is worth drawing', () => {
     expect(isFlat([0, 0])).toBe(true);
     expect(isFlat([1, 2])).toBe(false);
     expect(isFlat([])).toBe(true);
+  });
+});
+
+describe('greeting', () => {
+  it('splits the day at noon and at 18:00', () => {
+    expect([0, 5, 11].map(greetingPeriod)).toEqual(['morning', 'morning', 'morning']);
+    expect([12, 15, 17].map(greetingPeriod)).toEqual(['afternoon', 'afternoon', 'afternoon']);
+    expect([18, 21, 23].map(greetingPeriod)).toEqual(['evening', 'evening', 'evening']);
+  });
+
+  it('reads the hour on the clinic clock, whatever the zone of the server or the browser', () => {
+    const now = new Date('2026-11-08T02:30:00Z');
+    expect(hourIn('Asia/Jakarta', now)).toBe(9); // UTC+7
+    expect(hourIn('UTC', now)).toBe(2);
+    expect(hourIn('America/Los_Angeles', now)).toBe(18); // UTC-8 in November: the evening before
+    expect(greetingPeriod(hourIn('Asia/Jakarta', now))).toBe('morning');
+    expect(greetingPeriod(hourIn('America/Los_Angeles', now))).toBe('evening');
+  });
+
+  it('shows midnight as hour 0, not 24', () => {
+    expect(hourIn('UTC', new Date('2026-11-08T00:05:00Z'))).toBe(0);
+  });
+
+  it('falls back to the browser hour for a zone it does not know', () => {
+    const now = new Date('2026-11-08T10:00:00Z');
+    expect(hourIn('Not/AZone', now)).toBe(now.getHours());
   });
 });
