@@ -2056,7 +2056,6 @@
     }
   },
   "dashboard": {
-    "title": "Today",
     "empty": "Nothing to show for your role yet. Your worklists are in the menu.",
     "front": {
       "title": "Front desk",

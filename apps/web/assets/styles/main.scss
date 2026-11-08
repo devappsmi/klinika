@@ -6,7 +6,9 @@ html {
 
 :root {
   // DM Sans is bundled (@fontsource-variable/dm-sans), so a clinic network never needs a font CDN.
-  --v-font-body: 'DM Sans Variable', 'DM Sans', 'Segoe UI', Roboto, system-ui, sans-serif;
+  // It covers Latin and Latin Extended only: Inter (also bundled; the browser fetches only the
+  // subsets a character needs) supplies Cyrillic, Greek and Vietnamese until a language needs more.
+  --v-font-body: 'DM Sans Variable', 'DM Sans', 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
   --v-font-heading: var(--v-font-body);
 }
 
@@ -72,9 +74,9 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
   text-transform: uppercase;
 }
 
-// Plain links (no class: the text links on the sign-in and sign-up screens) take the brand colour
-// instead of the browser's default blue.
-.v-application a:not([class]) {
+// Text links on the sign-in, sign-up and password screens: the brand colour instead of the browser's
+// default blue (they carry this class; a link inside a button, card or list keeps its component's colour).
+.ucms-link {
   color: rgb(var(--v-theme-primary));
 }
 
@@ -99,7 +101,7 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
 }
 
 // Segmented controls (VBtnToggle) are one pill: the buttons inside are square-edged, the first and
-// the last carry the rounded ends (clipping the group would cut the text at the curve).
+// the last carry the rounded ends that match the group's curve.
 .v-btn-group {
   border-radius: 999px;
 }
@@ -135,10 +137,10 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
 // margin all round); on narrow screens it is an ordinary full-height drawer with the same panel.
 .ucms-nav.v-navigation-drawer {
   border: 0;
-  box-shadow: none;
   background: rgb(var(--v-theme-sidebar));
   &.ucms-nav--floating {
     background: transparent;
+    box-shadow: none;
   }
   .v-list {
     background: transparent;
@@ -154,6 +156,7 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
   margin: 20px;
   border-radius: 28px;
   background: rgb(var(--v-theme-sidebar));
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-primary), 0.16);
 }
 .ucms-nav {
   .v-list-item {
@@ -198,9 +201,13 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
 
 // ---- top bar: on the page colour, a white pill for the patient search ----------------------
 .ucms-topbar.v-app-bar {
-  background: rgb(var(--v-theme-background)) !important;
   box-shadow: none !important;
-  border-bottom: 0 !important;
+}
+.ucms-topbar--page.v-app-bar {
+  background: rgb(var(--v-theme-background)) !important;
+}
+.ucms-topbar:not(.ucms-topbar--page).v-app-bar {
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
 }
 .ucms-topsearch {
   flex: 1 1 160px;
@@ -231,9 +238,14 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
     border-color: rgb(var(--v-theme-primary));
     background: rgb(var(--v-theme-primary));
     color: rgb(var(--v-theme-on-primary));
-    .v-tab__slider {
-      display: none;
-    }
+  }
+  // The slide group clips its content: leave room for the focus ring.
+  .v-slide-group__content {
+    padding: 4px;
+  }
+  .v-tab:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-primary));
+    outline-offset: 2px;
   }
 }
 

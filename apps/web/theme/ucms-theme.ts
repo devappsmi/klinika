@@ -90,7 +90,7 @@ export const ucmsLight: ThemeDefinition = {
     secondary: '#3D5C80',
     success: '#0B6B3A',
     info: '#0B5FA5',
-    warning: '#A85A00',
+    warning: '#8F4C00',
     error: '#A8211B',
     background: '#E8F3FF',
     surface: '#FFFFFF',

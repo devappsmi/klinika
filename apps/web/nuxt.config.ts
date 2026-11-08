@@ -45,7 +45,7 @@ export default defineNuxtConfig({
     ssr: { noExternal: ['vuetify'] },
   },
 
-  css: ['@fontsource-variable/dm-sans/index.css', '@mdi/font/css/materialdesignicons.css', '~/assets/styles/main.scss'],
+  css: ['@fontsource-variable/dm-sans/index.css', '@fontsource-variable/inter/index.css', '@mdi/font/css/materialdesignicons.css', '~/assets/styles/main.scss'],
 
   // FR-LOC-001 / G-7: every UI string lives in i18n/locales/*.json. pseudo.json is GENERATED
   // from en.json by scripts/gen-pseudo.mjs (pre-dev/build/test) and bundled like a real locale.

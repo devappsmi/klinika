@@ -47,7 +47,7 @@ describe.each([
     expect(ratio(hex(c.primary!), surface), 'brand on the active pill').toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(['primary', 'secondary', 'error', 'success', 'info'])('%s is readable as text on cards, the page and its own tonal fill', (key) => {
+  it.each(['primary', 'secondary', 'error', 'success', 'info', 'warning'])('%s is readable as text on cards, the page and its own tonal fill', (key) => {
     const fg = hex(c[key]!);
     expect(ratio(fg, surface), `${key} on card`).toBeGreaterThanOrEqual(4.5);
     expect(ratio(fg, background), `${key} on page`).toBeGreaterThanOrEqual(4.5);

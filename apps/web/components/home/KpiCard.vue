@@ -34,13 +34,13 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
     <div class="kpi__main">
       <div class="kpi__value">{{ value }}</div>
       <div class="kpi__label">{{ label }}</div>
+      <!-- After the figure and its label in the DOM, so a screen reader reads the figure first. -->
+      <HomeDeltaBadge v-if="delta" class="kpi__delta" :pct="delta.pct" :days="delta.days" :good-when="goodWhen" />
       <div v-if="!compact && (note || showSpark)" class="kpi__foot">
         <span class="kpi__note">{{ note }}</span>
         <span v-if="showSpark" class="kpi__spark"><HomeSparkline :values="spark!" kind="line" :width="72" :height="28" /></span>
       </div>
     </div>
-    <!-- Last in the DOM so a screen reader reads the figure first; placed top-right by CSS. -->
-    <HomeDeltaBadge v-if="delta" class="kpi__delta" :pct="delta.pct" :days="delta.days" :good-when="goodWhen" />
   </component>
 </template>
 
@@ -50,8 +50,9 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   --tone: var(--v-theme-tone-blue);
   --tone-surface: var(--v-theme-tone-blue-surface);
   display: flex;
+  flex-wrap: wrap; /* the text drops under the icon when a long figure (money) needs the width */
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px 14px;
   height: 100%;
   padding: 18px 20px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
@@ -101,9 +102,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   outline-offset: 2px;
 }
 .kpi__delta {
-  position: absolute;
-  top: 16px;
-  inset-inline-end: 18px;
+  margin-top: 8px;
 }
 .kpi__icon {
   display: inline-grid;
@@ -121,7 +120,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   background: rgba(var(--tone), 0.12);
 }
 .kpi__main {
-  flex: 1 1 0;
+  flex: 1 1 170px;
   min-width: 0;
 }
 .kpi__value {
@@ -171,9 +170,8 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   border-radius: 13px;
   font-size: 1.25rem;
 }
-.kpi--compact .kpi__delta {
-  top: 12px;
-  inset-inline-end: 14px;
+.kpi--compact .kpi__main {
+  flex-basis: 100px;
 }
 .kpi--compact .kpi__value {
   font-size: 1.5rem;

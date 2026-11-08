@@ -52,7 +52,7 @@ async function submit() {
           <VBtn type="submit" color="primary" block :loading="busy">{{ t('auth.resetSubmit') }}</VBtn>
         </VForm>
       </template>
-      <div class="text-center mt-4"><NuxtLink to="/auth/login" class="text-body-2">{{ t('auth.backToSignIn') }}</NuxtLink></div>
+      <div class="text-center mt-4"><NuxtLink to="/auth/login" class="ucms-link text-body-2">{{ t('auth.backToSignIn') }}</NuxtLink></div>
     </VCardText>
   </VCard>
 </template>

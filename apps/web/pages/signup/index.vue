@@ -197,7 +197,7 @@ async function submit() {
 
         <VBtn type="submit" color="primary" block size="large" class="mt-5" :loading="busy" :disabled="!canSubmit || config?.enabled === false">{{ t('signup.submit') }}</VBtn>
         <div class="text-center mt-4 text-body-2">
-          {{ t('signup.haveAccount') }} <NuxtLink to="/auth/login">{{ t('auth.signIn') }}</NuxtLink>
+          {{ t('signup.haveAccount') }} <NuxtLink class="ucms-link" to="/auth/login">{{ t('auth.signIn') }}</NuxtLink>
         </div>
       </VForm>
     </VCardText>

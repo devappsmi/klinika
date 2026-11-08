@@ -19,6 +19,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     defaults: {
       VCard: { rounded: 'xl', border: true },
       VBtn: { rounded: 'pill', elevation: 0 },
+      // A tab is a button underneath: without this it inherits the pill. The patient band asks for pills itself.
+      VTab: { rounded: 0 },
       VTextField: field,
       VTextarea: field,
       VSelect: field,

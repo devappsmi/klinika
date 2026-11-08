@@ -46,7 +46,7 @@ async function resend() {
       <VBtn variant="tonal" :disabled="remaining > 0 || !email" :loading="busy" @click="resend">
         {{ remaining > 0 ? t('signup.resendIn', { s: remaining }) : t('signup.resend') }}
       </VBtn>
-      <div class="mt-4 text-body-2"><NuxtLink to="/signup">{{ t('signup.wrongAddress') }}</NuxtLink></div>
+      <div class="mt-4 text-body-2"><NuxtLink class="ucms-link" to="/signup">{{ t('signup.wrongAddress') }}</NuxtLink></div>
     </VCardText>
   </VCard>
 </template>

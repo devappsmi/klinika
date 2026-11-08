@@ -80,11 +80,11 @@ async function submitMfa() {
         <VTextField v-model="form.password" type="password" :label="t('auth.password')" prepend-inner-icon="mdi-lock-outline" autocomplete="current-password" class="mb-4" required />
         <VBtn type="submit" color="primary" block size="large" :loading="busy">{{ t('auth.signIn') }}</VBtn>
         <div class="text-center mt-4">
-          <NuxtLink to="/auth/forgot-password" class="text-body-2">{{ t('auth.forgotLink') }}</NuxtLink>
+          <NuxtLink to="/auth/forgot-password" class="ucms-link text-body-2">{{ t('auth.forgotLink') }}</NuxtLink>
         </div>
         <VDivider class="my-4" />
         <div class="text-center text-body-2">
-          {{ t('signup.newClinic') }} <NuxtLink to="/signup" data-testid="signup-link">{{ t('signup.cta') }}</NuxtLink>
+          {{ t('signup.newClinic') }} <NuxtLink class="ucms-link" to="/signup" data-testid="signup-link">{{ t('signup.cta') }}</NuxtLink>
         </div>
       </VForm>
 

@@ -117,7 +117,7 @@ async function markRead(id: string) {
     </div>
   </VNavigationDrawer>
 
-  <VAppBar flat height="72" class="ucms-topbar">
+  <VAppBar flat height="72" class="ucms-topbar ucms-topbar--page">
     <VAppBarNavIcon :aria-label="t('nav.toggle')" @click="toggleNav" />
     <VTextField
       v-if="canSearchPatients"

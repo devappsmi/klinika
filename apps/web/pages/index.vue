@@ -36,18 +36,19 @@ const money = (v: number) => f.money(v);
 
 // ---- greeting banner: the clinic's clock decides the greeting; the chips are the figures this role
 // has to act on (first three that exist), each a link to its worklist.
-const greeting = computed(() => t(`home.hero.${greetingPeriod(hourIn(data.value?.timezone ?? 'UTC'))}`, { name: auth.me.value?.displayName ?? '' }));
+// The clinic's own clock (from the dashboard answer): the hero is drawn only once it is known, so the greeting never flips.
+const greeting = computed(() => (data.value ? t(`home.hero.${greetingPeriod(hourIn(data.value.timezone))}`, { name: auth.me.value?.displayName ?? '' }) : ''));
 const heroChips = computed(() => {
   const d = data.value;
   if (!d) return [];
   const n = (v: number) => fmt.value.number(v);
-  const all: { key: string; value: string; to?: string }[] = [];
+  const all: { key: string; value: string; to?: string | Record<string, unknown> }[] = [];
   const waiting = d.front?.queueWaiting ?? d.clinical?.queueWaiting;
   if (waiting !== undefined) all.push({ key: 'waiting', value: n(waiting), to: '/queue' });
   if (d.pharmacy) all.push({ key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
   if (d.clinical) all.push({ key: 'chartsToSign', value: n(d.clinical.openCharts), to: '/encounters' });
   if (d.cashier) all.push({ key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' });
-  if (d.finance) all.push({ key: 'visitsToday', value: n(d.finance.today.visits), to: '/reports?report=visits&period=today' });
+  if (d.finance) all.push({ key: 'visitsToday', value: n(d.finance.today.visits), to: reportLink('visits') });
   return all.slice(0, 3);
 });
 type Tile = { key: string; value: string; to?: string; tone?: 'warning' | 'error' };
@@ -157,9 +158,9 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
     <VBtn variant="text" prepend-icon="mdi-refresh" :loading="status === 'pending' && !!data" @click="refresh()">{{ t('actions.refresh') }}</VBtn>
   </div>
 
-  <section class="home-hero" data-testid="home-hero">
+  <section v-if="data" class="home-hero" data-testid="home-hero">
     <div class="home-hero__text">
-      <div v-if="data" class="home-hero__date">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></div>
+      <div class="home-hero__date">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></div>
       <h1 class="home-hero__title">{{ greeting }}</h1>
       <p class="home-hero__lead">{{ t('home.hero.lead') }}</p>
     </div>
@@ -247,16 +248,16 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 
       <div class="text-body-medium text-medium-emphasis mt-3 mb-2">{{ t('dashboard.finance.month', { from: f.day(data.finance.month.from) }) }}</div>
       <VRow class="mb-4">
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="blue" icon="mdi-receipt-text-outline" :value="money(data.finance.month.invoicedMinor)" :label="t('dashboard.kpi.invoicedMonth')" :note="t('dashboard.kpi.today', { value: money(data.finance.today.invoicedMinor) })" :spark="invoicedSeries" :delta="invoicedDelta" :to="reportLink('revenue', 'thisMonth')" data-testid="dash-kpi-invoiced" />
         </VCol>
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="green" icon="mdi-cash-multiple" :value="money(data.finance.month.collectedMinor)" :label="t('dashboard.kpi.collectedMonth')" :note="t('dashboard.kpi.today', { value: money(data.finance.today.collectedMinor) })" :spark="collectedSeries" :delta="collectedDelta" :to="reportLink('payments', 'thisMonth')" data-testid="dash-kpi-collected" />
         </VCol>
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="cyan" icon="mdi-stethoscope" :value="fmt.number(data.finance.month.visits)" :label="t('dashboard.kpi.visitsMonth')" :note="t('dashboard.kpi.today', { value: fmt.number(data.finance.today.visits) })" :spark="visitSeries" :delta="visitDelta" :to="reportLink('visits', 'thisMonth')" data-testid="dash-kpi-visits" />
         </VCol>
-        <VCol cols="12" sm="6" lg="3">
+        <VCol cols="12" sm="6" xl="3">
           <HomeKpiCard tone="violet" icon="mdi-account-plus-outline" :value="fmt.number(data.finance.month.newPatients)" :label="t('dashboard.kpi.newPatientsMonth')" :note="t('dashboard.kpi.today', { value: fmt.number(data.finance.today.newPatients) })" :to="auth.can('patients.read') ? '/patients' : undefined" data-testid="dash-kpi-new-patients" />
         </VCol>
       </VRow>

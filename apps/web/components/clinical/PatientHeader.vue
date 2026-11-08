@@ -12,7 +12,7 @@ const { t } = useI18n();
 const { fmt } = useLocalization();
 const age = computed(() => ageOf(props.patient.dateOfBirth));
 // Initials for the avatar: the first letters of the first two words of the name.
-const initials = computed(() => props.patient.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => Array.from(w)[0]!.toUpperCase()).join(''));
+const initials = computed(() => props.patient.displayName.split(/\s+/).map((w) => w.match(/\p{L}/u)?.[0]).filter((c): c is string => !!c).slice(0, 2).join('').toLocaleUpperCase());
 const status = computed(() => props.allergyStatus ?? props.patient.allergyStatus);
 const auth = useAuth();
 const clinical = computed(() => auth.can('clinical.read'));
@@ -22,7 +22,7 @@ const rx = computed(() => auth.can('clinical.read') || auth.can('prescriptions.r
 <template>
   <VCard class="mb-4 patient-band" variant="flat" color="clinical-patient-band">
     <VCardText class="d-flex flex-wrap align-center ga-3 pb-2">
-      <VAvatar color="primary" variant="tonal" size="56" class="font-weight-bold" aria-hidden="true">{{ initials }}</VAvatar>
+      <VAvatar color="primary" variant="tonal" size="56" class="font-weight-bold" aria-hidden="true"><template v-if="initials">{{ initials }}</template><VIcon v-else icon="mdi-account" /></VAvatar>
       <div class="flex-grow-1" style="min-width: 220px">
         <div class="text-headline-small font-weight-bold d-flex align-center flex-wrap ga-2">
           <NuxtLink :to="`/patients/${patient.id}`" class="text-decoration-none text-high-emphasis" data-testid="patient-name">{{ patient.displayName }}</NuxtLink>
@@ -42,14 +42,16 @@ const rx = computed(() => auth.can('clinical.read') || auth.can('prescriptions.r
       <ClinicalAllergyPill :status="status" :allergies="allergies" />
       <slot name="actions" />
     </VCardText>
-    <VTabs v-if="tabs" v-model="tab" hide-slider class="px-4 ucms-pill-tabs">
-      <VTab value="overview">{{ t('clinical.patient.tabs.overview') }}</VTab>
-      <VTab v-if="clinical" value="visits">{{ t('clinical.patient.tabs.visits') }}</VTab>
-      <VTab v-if="rx" value="allergies">{{ t('clinical.patient.tabs.allergies') }}</VTab>
-      <VTab v-if="clinical" value="history">{{ t('clinical.patient.tabs.history') }}</VTab>
-      <VTab v-if="rx" value="prescriptions">{{ t('clinical.patient.tabs.prescriptions') }}</VTab>
-      <VTab v-if="auth.can('appointments.read')" value="appointments">{{ t('clinical.patient.tabs.appointments') }}</VTab>
-    </VTabs>
+    <VDefaultsProvider :defaults="{ VTab: { rounded: 'pill' } }">
+      <VTabs v-if="tabs" v-model="tab" hide-slider class="px-4 ucms-pill-tabs">
+        <VTab value="overview">{{ t('clinical.patient.tabs.overview') }}</VTab>
+        <VTab v-if="clinical" value="visits">{{ t('clinical.patient.tabs.visits') }}</VTab>
+        <VTab v-if="rx" value="allergies">{{ t('clinical.patient.tabs.allergies') }}</VTab>
+        <VTab v-if="clinical" value="history">{{ t('clinical.patient.tabs.history') }}</VTab>
+        <VTab v-if="rx" value="prescriptions">{{ t('clinical.patient.tabs.prescriptions') }}</VTab>
+        <VTab v-if="auth.can('appointments.read')" value="appointments">{{ t('clinical.patient.tabs.appointments') }}</VTab>
+      </VTabs>
+    </VDefaultsProvider>
   </VCard>
 </template>
 
