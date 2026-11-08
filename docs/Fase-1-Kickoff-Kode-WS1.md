@@ -60,6 +60,7 @@ Keputusan yang saya ambil dan bisa diubah:
 ### Yang dibangun
 | Area | Isi |
 |---|---|
+| **Diagram** | 11 diagram Mermaid, termasuk alur lintas peran (swimlane); semua dirender tanpa error dengan Mermaid 11; versi PNG di `docs/diagrams/` (01–11) |
 | **Dokumen** | 15 bagian: gambaran besar + peran bawaan, onboarding klinik, penyiapan & data master, pendaftaran pasien, janji temu, antrean, pemeriksaan klinis, resep, farmasi & stok, kasir, penjamin & klaim, dasbor & laporan, audit & akses darurat & keamanan, proses platform, yang belum ada |
 
 ### Belum termasuk
