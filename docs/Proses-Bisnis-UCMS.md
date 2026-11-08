@@ -1,0 +1,377 @@
+# Proses Bisnis UCMS — yang sudah ada di aplikasi
+
+| | |
+|---|---|
+| **Versi** | 8 Nov 2026, berdasarkan kode di `main` (setelah PR #8) |
+| **Isi** | Proses bisnis yang **sudah dibangun dan diuji** — bukan rencana. Yang belum ada dikumpulkan di §15 |
+| **Sumber** | Kode API (`apps/api`), layar web (`apps/web/pages`), `README.md` per irisan, log status `Fase-1-Kickoff-Kode-WS1.md` |
+| **Rujukan** | Kode FR-xxx = Function List; BR-xxx = aturan bisnis BRD v1.3 |
+
+Diagram memakai Mermaid (tampil langsung di GitHub). Nama menu ditulis seperti di aplikasi (bahasa Inggris).
+
+---
+
+## 1. Gambaran besar
+
+Satu kunjungan pasien rawat jalan, dari datang sampai pulang, melewati proses ini:
+
+```mermaid
+flowchart LR
+    A[Pasien datang] --> B{Sudah janji temu?}
+    B -- Ya --> C[Check-in janji temu]
+    B -- Tidak --> D[Daftar / cari pasien<br/>lalu ambil antrean walk-in]
+    C --> E[Antrean hari ini]
+    D --> E
+    E --> F[Triase perawat<br/>keluhan + tanda vital]
+    F --> G[Pemeriksaan dokter<br/>diagnosis, tindakan, rencana]
+    G --> H[Resep]
+    G --> I[Tanda tangan rekam medis]
+    H --> J[Farmasi: serah obat<br/>stok berkurang, biaya obat masuk tagihan]
+    I --> K[Kasir: invoice<br/>dipecah pasien / penjamin]
+    J --> K
+    K --> L[Pembayaran + kuitansi]
+    K --> M[Klaim ke penjamin]
+    L --> N[Tutup kasir]
+    M --> O[Piutang & pelunasan klaim]
+```
+
+Di luar alur harian itu ada proses penyiapan klinik (§2–3), laporan (§12), audit dan akses darurat (§13), serta proses platform oleh Syntechmi (§14).
+
+### Peran bawaan (role template)
+
+Setiap klinik baru mendapat tujuh peran. Admin klinik boleh mengubah izin salinan ini atau membuat peran sendiri.
+
+| Peran | Pekerjaan utama di aplikasi |
+|---|---|
+| **Clinic Administrator** | Menyiapkan klinik: profil & site, user & peran, konfigurasi, layanan & tarif, penjamin, katalog obat, impor data, audit, laporan penuh. Wajib MFA (bila `MFA=on`). **Tidak membaca isi klinis** |
+| **Doctor / Practitioner** | Pemeriksaan, diagnosis, tindakan, resep, tanda tangan rekam medis, koreksi/adendum, jadwal sendiri, laporan aktivitas sendiri, akses darurat |
+| **Nurse / Medical Assistant** | Triase, tanda vital, bagian rekam medis yang diizinkan, akses darurat |
+| **Registration / Receptionist** | Pendaftaran pasien, janji temu, antrean |
+| **Pharmacy** | Katalog obat, penerimaan barang, stok, penyerahan obat, laporan stok |
+| **Cashier** | Invoice, pembayaran, refund (dengan otorisasi), tutup kasir, laporan kasir |
+| **Clinic Manager / Owner** | Dasbor & laporan agregat, audit, tinjauan akses darurat. Tanpa isi klinis yang mengidentifikasi pasien |
+
+Peran bisa dibatasi per site. Lama sesi dan batas idle diatur per peran.
+
+---
+
+## 2. Onboarding klinik baru
+
+```mermaid
+flowchart TD
+    A[Calon klinik buka /signup<br/>e-mail, password, nama klinik, negara, zona waktu,<br/>setuju ToS + DPA] --> B{Pemeriksaan penyalahgunaan<br/>batas IP, e-mail mirip, jaringan, perangkat,<br/>domain e-mail sekali pakai}
+    B -- mencurigakan --> C[Ditahan untuk ditinjau<br/>staf platform: /platform/signups]
+    C -- disetujui --> D
+    C -- ditolak --> X[Selesai]
+    B -- lolos --> V{SIGNUP_EMAIL_VERIFICATION}
+    V -- on --> E[E-mail konfirmasi<br/>link + password]
+    E --> D
+    V -- off, server dev --> D[Provisioning atomik:<br/>klinik, site utama, 7 peran, konfigurasi awal,<br/>admin pertama, notifikasi selamat datang]
+    D --> F[Admin masuk otomatis]
+    F --> G[Setup wizard /setup]
+    G --> G1[Langkah 1 — Akun: MFA bila on, terima ToS/DPA]
+    G1 --> G2[Langkah 2 — Profil: nama, alamat, kota, telepon/e-mail]
+    G2 --> G3[Langkah 3 — Lokalisasi: bahasa, mata uang, zona waktu]
+    G3 --> G4[Langkah 4 — Regulasi: field wajib, jendela koreksi, lisensi praktisi]
+    G4 --> H[Klinik aktif]
+```
+
+Aturan penting:
+- **Satu e-mail = satu klinik per 24 jam**; pendaftaran yang belum dikonfirmasi dihapus otomatis setelah batas waktunya.
+- **Versi ToS/DPA tercatat** (hash, waktu, siapa). Bila versi baru berlaku, pekerjaan **administratif** berhenti sampai diterima ulang, sedangkan pekerjaan **klinis tidak pernah diblokir**.
+- **Lisensi produk:** belum ada kunci lisensi (keputusan 26 Okt); hak fitur (entitlement) hanya ditampilkan.
+
+---
+
+## 3. Penyiapan & data master klinik
+
+Dikerjakan Clinic Administrator di **Settings**, sebelum klinik melayani pasien.
+
+| Proses | Menu | Isi dan aturan |
+|---|---|---|
+| Profil klinik & site | Organization | Nama legal, alamat, kontak, nomor fasilitas; site tambahan dengan zona waktunya; site dinonaktifkan, tidak dihapus |
+| User & peran | Users, Roles | Buat user (password sementara, wajib diganti saat login pertama), tetapkan peran per site; ubah izin peran; cabut sesi. Tidak bisa memberi izin yang tidak dimiliki sendiri (anti-eskalasi) |
+| Lokalisasi | Localization | Bahasa, mata uang & desimalnya, zona waktu, format tanggal, satuan. **Mata uang terkunci** setelah ada harga atau invoice |
+| Regulasi | Regulatory | Field pasien wajib, jenis identitas pasien (format, unik, wajib), field wajib rekam medis, jendela koreksi (bawaan 0 jam = hanya adendum), penegakan lisensi praktisi (off / warn / block), lama retensi |
+| Praktisi | Practitioners | Profesi, nomor & penerbit lisensi, masa berlaku |
+| Jadwal dokter | Schedules | Sesi mingguan atau sekali, panjang slot, kapasitas; cuti/absen sebagai blok (§5) |
+| Layanan & harga | Services | Kode, kategori (konsultasi, tindakan, lab, radiologi, BMHP, administrasi, lainnya), pajak, "tiap kunjungan", kode tindakan yang otomatis menagih. Harga **berlaku mulai tanggal**, tidak pernah mundur, tidak pernah diedit (ganti = harga baru) |
+| Pembayaran & pajak | Billing | Metode bayar (tunai, kartu, transfer, QR; wajib referensi atau tidak), tarif pajak, awalan nomor invoice/kuitansi, cara biaya obat ditagih (saat diserahkan / saat diresepkan) |
+| Penjamin | Payers | Asuransi / TPA / perusahaan / lainnya, kode unik, **daftar harga** sendiri; kontrak dengan masa berlaku dan jenis biaya yang ditanggung (kontrak satu penjamin tidak boleh tumpang tindih); dinonaktifkan, tidak dihapus |
+| Katalog obat & BMHP | Medications | Nama, generik, bentuk, kekuatan, satuan serah, rute, jenis (obat / BMHP), stok minimum per site, harga per satuan |
+| Kode diagnosis | Code sets | ICD-10 WHO 2019 (bawaan, aktif) dan ICD-10-CM 2026 bisa dinyalakan; kode milik klinik bisa diimpor |
+| Formulir persetujuan | Consents | Teks formulir persetujuan tindakan, penggunaan data kesehatan, dan dihubungi. Perubahan = versi baru |
+| Dokumen cetak | Documents | Kop surat (logo, nama, alamat), pengaturan resep, kuitansi (A5/A4/80 mm), invoice, ringkasan kunjungan; pratinjau langsung |
+| Impor data | Import data | Template .xlsx/CSV untuk pasien, lisensi praktisi, layanan, tarif, obat, penjamin. **Dicek dulu** (laporan error/peringatan per baris), lalu diimpor **semua atau tidak sama sekali** |
+| Ekspor semua data | Export all data | Dibangun, **dimatikan** di server sekarang (`DATA_EXPORT=off`) |
+
+Semua konfigurasi **berlaku mulai waktu tertentu** (bisa dijadwalkan dan dibatalkan sebelum berlaku), dan riwayatnya tersimpan serta diaudit.
+
+---
+
+## 4. Pendaftaran pasien
+
+```mermaid
+flowchart TD
+    A[Pasien datang / menelepon] --> B[Cari: MRN, identitas, telepon, nama, tanggal lahir]
+    B -- ketemu --> P[Buka halaman pasien]
+    B -- tidak ketemu --> C[Isi data: nama, jenis kelamin, tgl lahir,<br/>telepon, alamat, identitas]
+    C --> D{Cek duplikat<br/>identitas / nama + tgl lahir / telepon}
+    D -- mirip pasien lama --> E[Petugas memilih:<br/>pakai yang lama atau tetap buat baru]
+    D -- tidak ada --> F[MRN dibuat otomatis, tidak bisa diubah]
+    E --> F
+    C -. pasien tak dikenal / darurat .-> G[Data minimal,<br/>ditandai identitas belum lengkap]
+    G --> F
+    F --> P
+    P --> H[Alergi: tercatat / tidak ada / belum ditanya]
+    P --> I[Persetujuan: diberikan / ditolak / ditarik<br/>tertulis, elektronik, lisan; oleh pasien atau wali]
+    P --> J[Penjamin: anggota penjamin,<br/>nomor anggota, plan, masa berlaku]
+```
+
+Aturan penting:
+- **MRN unik per klinik** dan tidak pernah berubah (dijaga database).
+- **Field dan identitas wajib** mengikuti pengaturan Regulasi klinik; identitas unik ditolak bila sudah dipakai.
+- **Persetujuan yang kurang** (bawaan: penggunaan data) ditandai di kepala rekam medis, tapi **pelayanan tidak pernah diblokir**. Formulir persetujuan bisa dicetak dengan kolom tanda tangan.
+- **Satu nomor anggota aktif per penjamin**; keanggotaan tidak dipindah ke pasien lain dan tidak dihapus.
+
+---
+
+## 5. Janji temu
+
+```mermaid
+stateDiagram-v2
+    [*] --> booked: pesan slot (resepsionis)
+    booked --> confirmed: konfirmasi (sekali)
+    booked --> booked: reschedule + alasan
+    confirmed --> confirmed: reschedule + alasan
+    booked --> cancelled: batal + alasan
+    confirmed --> cancelled: batal + alasan
+    booked --> no_show: tidak datang (setelah jam + toleransi)
+    confirmed --> no_show
+    booked --> checked_in: check-in di hari janji
+    confirmed --> checked_in
+    checked_in --> [*]: masuk antrean hari ini (§6)
+```
+
+Aturan penting:
+- **Slot berasal dari jadwal praktisi:** sesi mingguan/sekali dipotong menjadi slot dengan kapasitas (1 = berjam, lebih = kuota). Cuti dan absen menutup slot.
+- **Pemesanan diperiksa ulang saat disimpan:** harus sesuai grid slot, praktisi tidak cuti, tidak di masa lalu, dalam batas horizon (bawaan 90 hari), dan masih ada kursi. Dua orang memesan kursi yang sama → satu berhasil, yang lain ditawari slot kosong berikutnya.
+- **Pasien tidak bisa punya dua janji yang bertabrakan**, dan sesi seorang praktisi tidak boleh tumpang tindih.
+- **No-show** hanya setelah jam mulai ditambah toleransi (bawaan 15 menit).
+- **Riwayat** perubahan ditulis database dan tidak bisa dihapus.
+- **Janji temu bukan kunjungan:** check-in membuat tiket antrean, lalu alur walk-in mengambil alih.
+
+---
+
+## 6. Antrean (walk-in & check-in)
+
+```mermaid
+stateDiagram-v2
+    [*] --> waiting: tiket dibuat (walk-in / check-in)
+    waiting --> called: dipanggil
+    waiting --> in_consultation: kunjungan dimulai
+    called --> in_consultation: kunjungan dimulai
+    in_consultation --> completed: rekam medis ditandatangani
+    waiting --> cancelled
+    called --> cancelled
+    waiting --> no_show
+    called --> no_show
+```
+
+- Nomor antrean **per site per hari**. Satu pasien hanya boleh punya **satu tiket aktif**.
+- Waktu datang, nomor, dan pasien pada tiket tidak bisa diubah (dijaga database).
+
+---
+
+## 7. Pemeriksaan klinis (rekam medis kunjungan)
+
+```mermaid
+flowchart TD
+    A[Tiket antrean] --> B[Perawat: draf triase<br/>keluhan utama, alasan datang, subjektif, tanda vital]
+    B --> C[Dokter mengambil alih kunjungan]
+    C --> D[Gerbang alergi: alergi ditinjau dulu]
+    D --> E[Pemeriksaan, diagnosis ICD-10 atau teks bebas<br/>satu diagnosis utama, tindakan, rencana]
+    E --> F{Tanda tangan}
+    F -- field wajib kurang --> E
+    F -- lisensi tidak ada/kedaluwarsa<br/>bila penegakan warn/block --> E
+    F -- lengkap --> G[Finalized: rekam medis terkunci<br/>antrean selesai]
+    G --> H{Perlu perubahan?}
+    H -- dalam jendela koreksi --> I[Koreksi = versi baru: amended]
+    H -- di luar jendela --> J[Adendum: tambahan, tidak bisa diubah]
+    G --> K[Closed: ditutup, tanpa koreksi lagi]
+    C -. batal .-> L[Cancelled]
+```
+
+Aturan penting:
+- **Tanda vital disimpan dalam satuan baku** dengan rentang kewajaran; entri salah ditandai *entered in error*, tidak dihapus.
+- **Simpan otomatis dengan nomor versi:** setiap perubahan menaikkan versi, sehingga **tidak ada yang menandatangani isi yang belum dilihatnya**.
+- **Tanda tangan menyebut apa yang masih kurang** (field wajib Regulasi). Penegakan lisensi: off (bawaan) / warn / block.
+- **Rekam medis yang sudah ditandatangani dijaga database:** hanya transisi alur yang sah. Koreksi berupa versi baru di dalam jendela koreksi, adendum hanya bisa ditambah. Rekam medis tidak bisa dihapus.
+- **Diagnosis berkode** dari ICD-10 WHO / ICD-10-CM bawaan atau set milik klinik; tiap dokter punya **favorit**.
+- **Cetak ringkasan kunjungan** dari versi yang ditandatangani.
+- **Akses baca rekam medis dicatat** di audit (kategori *read*).
+
+---
+
+## 8. Resep
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: dibuat di kunjungan
+    draft --> finalized: ditandatangani dokter<br/>(setelah tinjau alergi)
+    draft --> cancelled
+    finalized --> cancelled: batal, lalu resepkan ulang
+    finalized --> partially_dispensed: farmasi serah sebagian
+    partially_dispensed --> dispensed: sisa diserahkan / sisa ditutup
+    finalized --> dispensed
+```
+
+- Status yang disimpan: draft, finalized, cancelled. *Partially dispensed* dan *dispensed* dihitung dari penyerahan farmasi dan juga terlihat oleh dokter.
+- Item dari **katalog obat atau teks bebas**.
+- **Tanda tangan resep wajib meninjau alergi**, dan wajib **alasan** bila nama obat cocok dengan teks alergi atau alergi belum pernah ditanya.
+- **Resep yang sudah ditandatangani tidak bisa diubah**; ganti dengan membatalkan lalu meresepkan ulang. Resep yang sudah habis diserahkan tidak bisa dibatalkan.
+- **Resep tercetak** (A5/A4) memakai kop dan pengaturan klinik.
+
+---
+
+## 9. Farmasi: penyerahan obat & stok
+
+### 9.1 Penyerahan obat (dispensing)
+
+```mermaid
+flowchart TD
+    A[Worklist: resep finalized<br/>yang belum selesai] --> B[Buka resep: tinjau alergi]
+    B --> C[Rencana FEFO: batch kedaluwarsa paling dekat<br/>boleh pilih batch lain yang masih layak]
+    C --> D{Serahkan}
+    D -- semua --> E[Dispensed]
+    D -- sebagian --> F[Sisa tetap di worklist]
+    D -- substitusi --> G[Catat dokter yang menyetujui + alasan<br/>cek alergi lagi]
+    D -- tutup sisa + alasan --> E
+    G --> E
+    E --> H[Stok batch berkurang lewat kartu stok]
+    E --> I[Biaya obat masuk draf invoice kunjungan<br/>atau tagihan lanjutan bila invoice sudah final]
+    E --> J[Cetak label obat]
+```
+
+Aturan penting:
+- **Batas jumlah:** tidak pernah melebihi jumlah yang diresepkan, dan dua petugas tidak bisa menyerahkan baris yang sama bersamaan.
+- **Batch kedaluwarsa tidak bisa dipakai** (dinilai menurut tanggal di site); stok tidak pernah minus.
+- **Obat teks bebas** diserahkan sebagai item katalog yang dipilih apoteker.
+- **Satu baris resep ditagih satu kali**, sesuai yang diresepkan atau sesuai yang diserahkan, tidak pernah dua-duanya.
+
+### 9.2 Stok
+
+| Proses | Aturan |
+|---|---|
+| **Penerimaan barang** | Pemasok, nomor surat jalan, tanggal (tidak di masa depan); per baris obat + nomor batch + kedaluwarsa + jumlah + biaya. Batch kedaluwarsa ditolak. Diposting sekali, tidak bisa diedit (koreksi lewat penyesuaian) |
+| **Kartu stok** | Setiap perubahan jumlah adalah baris kartu stok yang **ditulis database sendiri** dari dokumen sumbernya; tidak bisa diubah atau dihapus |
+| **Penyesuaian** | Selalu dengan alasan. Jumlah yang dilihat petugas dikirim dan dicek: bila stok sudah bergerak, harus dihitung ulang |
+| **Stock opname** | Hasil hitung dikurangi sistem, diposting. Hitungan yang cocok juga dicatat |
+| **Peringatan** | Stok di bawah minimum, batch hampir kedaluwarsa (bawaan 90 hari), stok kedaluwarsa |
+
+---
+
+## 10. Kasir & tagihan
+
+```mermaid
+flowchart TD
+    A[Worklist kasir: kunjungan untuk ditagih] --> B[Draf invoice: biaya dibaca dari kunjungan<br/>layanan tiap kunjungan, tindakan berkode, obat]
+    B --> C{Ada harga kosong?}
+    C -- ya --> D[Harga pengecualian + alasan<br/>oleh yang berwenang]
+    D --> B
+    C -- tidak --> E[Uang muka boleh diterima di draf]
+    E --> F[Finalisasi: nomor invoice urut tanpa celah per tahun<br/>database cek ulang tiap baris]
+    F --> G[Pembayaran: sebagian / lunas<br/>metode + referensi bila wajib]
+    G --> H[Kuitansi per pembayaran]
+    H --> I{Ada masalah?}
+    I -- refund --> J[Refund: diotorisasi, maks. sebesar pembayaran,<br/>dibayarkan kasir bernama, kuitansi sendiri]
+    I -- batal --> K[Void: dengan alasan, hanya bila belum ada yang dibayar]
+    G --> L[Tutup kasir]
+```
+
+Aturan penting:
+- **Uang dalam satuan terkecil** (rupiah tanpa desimal). Pajak dalam basis poin, dibulatkan sekali per baris.
+- **Mengurangi atau menghapus baris biaya kunjungan perlu alasan** (diaudit).
+- **Invoice final tidak pernah diedit**; perubahan lewat void (bila belum dibayar) atau tagihan lanjutan.
+- **Pembayaran berlebih ditolak.** Permintaan yang diulang dengan kunci yang sama tidak menghasilkan pembayaran ganda.
+- **Tutup kasir:** yang seharusnya per metode = pembayaran kasir itu dikurangi refund sejak penutupan terakhir. Kasir mengisi jumlah hitungan per metode, selisih dicatat, lalu hasilnya tidak bisa diubah dan bisa dicetak.
+- **Piutang pasien** (bagian pasien yang belum lunas) tampil di menu Receivables.
+
+---
+
+## 11. Penjamin, split billing & klaim
+
+```mermaid
+flowchart TD
+    A[Invoice baru] --> B{Penjamin pasien yang berlaku<br/>di tanggal layanan}
+    B -- satu --> C[Dipakai otomatis]
+    B -- beberapa --> D[Kasir memilih]
+    B -- tidak ada --> E[Bayar sendiri, alasan ditampilkan]
+    C --> F[Tiap baris: ditanggung kontrak →<br/>penjamin dengan harga daftar penjamin;<br/>lainnya → pasien]
+    D --> F
+    F --> G{Pindah pihak?}
+    G -- kasir pindahkan baris + alasan --> F
+    G -- ke penjamin padahal tidak ditanggung --> H[Perlu otorisasi]
+    H --> F
+    G -- tidak --> I[Finalisasi]
+    I --> J[Bagian penjamin otomatis menjadi klaim]
+    I --> K[Pasien membayar bagiannya]
+    J --> L[Klaim: open → submitted → partly paid → paid<br/>atau written off / void]
+    L --> M[Paket klaim tercetak per klaim]
+    L --> N[Piutang penjamin: umur 0–30 / 31–60 / 61–90 / 90+ hari]
+```
+
+Aturan penting:
+- **Harga baris penjamin** diambil dari daftar harga penjamin; bila daftar itu tidak punya harga, dipakai harga umum. Harga negosiasi penjamin tidak boleh ditagihkan ke pasien.
+- **Pembayaran membawa pihaknya:** pasien membayar maksimal bagiannya, penjamin maksimal sisa klaimnya, dan refund kembali ke yang membayar.
+- **Penghapusan klaim (write-off)** menutup tepat sisa yang belum dibayar, dengan alasan, oleh yang berwenang.
+- **Paket klaim** memuat data anggota saat finalisasi, ringkasan kunjungan (hanya bila sudah ditandatangani), baris yang diklaim, dan baris pasien beserta alasan pemindahannya. Dicetak hanya oleh penyiap klaim; setiap cetak diaudit.
+
+---
+
+## 12. Dasbor & laporan
+
+| Proses | Isi |
+|---|---|
+| **Dasbor (Home)** | Hari ini di site, sesuai peran: resepsionis (janji, antrean, pendaftaran), dokter (antrean saya, kunjungan, rekam medis belum ditandatangani), farmasi (resep untuk diserahkan, stok rendah, hampir/kedaluwarsa), kasir (kunjungan untuk ditagih, draf, belum lunas, terkumpul hari ini), manajer/admin (angka klinik hari ini, bulan berjalan, piutang, tren 14 hari). Hanya angka; tiap kotak membuka worklist-nya. Diperbarui tiap menit |
+| **Laporan** | Pendapatan, pembayaran, piutang (umur), pajak, kunjungan, 50 diagnosis terbanyak, stok. Per periode (maks. 366 hari) dan site; ekspor CSV, Excel, cetak/PDF. **Tidak ada laporan yang menyebut nama pasien** |
+| **Siapa melihat apa** | Manajer & admin: semua laporan; dokter: aktivitas sendiri; farmasi: stok; kasir: pembayaran & penutupan sendiri. User yang dibatasi site hanya melihat site-nya |
+| **Angka yang sama setiap kali** | Tiap angka bertanggal kejadian yang tidak bergeser (mulai kunjungan, finalisasi/void invoice, pembayaran, mutasi stok), dihitung menurut hari kalender klinik |
+
+---
+
+## 13. Audit, akses darurat, keamanan
+
+| Proses | Isi |
+|---|---|
+| **Jejak audit** | Setiap perubahan tercatat dalam transaksi yang sama (siapa, kapan, sebelum/sesudah); pembacaan rekam medis tercatat (kategori *read*). Audit tidak bisa diubah atau dihapus. Menu **Audit**: filter, perbandingan sebelum/sesudah, ekspor CSV (juga diaudit). Nilai klinis disamarkan bagi pembaca tanpa izin klinis |
+| **Akses darurat (break-glass)** | Dokter/perawat membuka akses darurat dengan alasan tertulis (≥ 10 karakter), berlaku maks. 4 jam, berakhir sendiri. Semua admin klinik langsung mendapat notifikasi; setiap baca selama itu ditandai di audit; manajer/admin meninjaunya |
+| **Masuk & sesi** | Kode klinik + e-mail + password; terkunci setelah salah berulang; lupa password lewat e-mail; MFA (TOTP + kode cadangan) — **dimatikan di server development** (`MFA=off`); batas sesi idle/maksimal per peran; daftar sesi aktif dan pencabutan |
+| **Isolasi antar klinik** | Setiap data klinik terkunci per klinik di database (Row Level Security). Tanpa konteks klinik, query mengembalikan nol baris |
+
+---
+
+## 14. Proses platform (Syntechmi)
+
+| Proses | Menu | Isi |
+|---|---|---|
+| **Staf platform** | /platform/staff | Admin dan peninjau bernama, wajib MFA (bila on), terkunci setelah salah berulang. Admin terakhir tidak bisa dihapus. Kunci API hanya untuk otomasi dan membuat admin pertama |
+| **Tinjauan pendaftaran** | /platform/signups | Pendaftaran yang ditahan: lihat sinyal (IP, jaringan, e-mail mirip, perangkat), setujui atau tolak; metrik pendaftaran; daftar domain e-mail sekali pakai |
+| **Dokumen legal** | API platform | Terbitkan versi ToS/DPA baru. Server development menerima draf (`LEGAL_ALLOW_DRAFT=on`) |
+| **Provisioning manual** | API platform | Membuat klinik tanpa sign-up; admin pertama mendapat password sementara |
+
+---
+
+## 15. Yang belum ada di aplikasi
+
+Proses berikut **belum dibangun**, sehingga harus dilakukan di luar aplikasi atau ditunda. Sumber: bagian "Not in this slice" di README dan keputusan PO.
+
+| Area | Belum ada |
+|---|---|
+| Pendaftaran & janji temu | Pengingat janji temu, daftar tunggu, layar antrean publik, booking online mandiri, jadwal per layanan |
+| Klinis | Pengetahuan alergi per golongan obat (pencocokan masih teks), klasifikasi tindakan bawaan, ICD-11, tanda tangan persetujuan di tablet |
+| Farmasi | Penjualan bebas (OTC, ditunda PO), purchase order & master pemasok, transfer antar site, retur pasien, karantina/pemusnahan, rantai dingin, laporan narkotika, kode KFA (SATUSEHAT) |
+| Tagihan & penjamin | Nota kredit, diskon (selain harga pengecualian), plafon & co-pay per plan, surat jaminan / pra-otorisasi, klaim elektronik (BPJS / portal asuransi), pencocokan remitansi, payment gateway |
+| Laporan | Indikator yang bisa diatur sendiri, laporan terjadwal/e-mail, perbandingan periode, laporan SATUSEHAT / BPJS / Dinas Kesehatan |
+| Data | Memperbarui data lewat impor (impor hanya membuat baru, kecuali harga), ekspor terjadwal; ekspor penuh sudah dibangun tetapi dimatikan |
+| Platform | Status page, alat dukungan internal, bantuan di aplikasi, metering per klinik, deploy tanpa downtime |

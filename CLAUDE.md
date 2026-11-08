@@ -31,6 +31,7 @@ queue, encounters, prescriptions, pharmacy, billing/payers, reports.
 | `Fase-1-Kickoff-Kode-WS1.md` | **status log** — every slice built, decisions, review findings, newest first (§0j …) |
 | `Arah-Design-UI-UCMS.md` | UI direction (OD-21: 02 Patient Shell + allergy gate) |
 | `Runbook-Deploy-VPS.md` | step-by-step deployment to the development VPS (Indonesian) |
+| `Proses-Bisnis-UCMS.md` | the business processes as built today, with flow diagrams (Indonesian); update it when a slice changes a process |
 
 Other planning docs (ADR-001 stack, ADR-002 frontend, Phase-1 plan, roadmap, ClickUp P1 backlog) live in
 Firman's claude.ai Project "CLINIC"; ask him if you need them. ClickUp holds the P1 tickets (`hp5`, `hnw`, …).

@@ -14,6 +14,22 @@
 
 ---
 
+## 0p. Dokumen proses bisnis yang sudah ada di aplikasi — 8 Nov
+
+**Permintaan PO (Firman, 8 Nov):** "buatkan proses business yg sekarang sudah ada di aplikasi".
+
+Keputusan yang saya ambil dan bisa diubah:
+- Ditulis sebagai dokumen repo `docs/Proses-Bisnis-UCMS.md` (bahasa Indonesia, diagram Mermaid yang tampil di GitHub), di samping dokumen proyek lain, dan ditautkan di `CLAUDE.md` §2 agar diperbarui setiap kali sebuah irisan mengubah proses.
+- Isinya hanya yang **sudah dibangun** (dicek terhadap kode: status dan transisi diambil dari guard database), bukan rencana BRD; yang belum ada dikumpulkan di §15 dokumen itu.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Dokumen** | 15 bagian: gambaran besar + peran bawaan, onboarding klinik, penyiapan & data master, pendaftaran pasien, janji temu, antrean, pemeriksaan klinis, resep, farmasi & stok, kasir, penjamin & klaim, dasbor & laporan, audit & akses darurat & keamanan, proses platform, yang belum ada |
+
+### Belum termasuk
+- Tidak ada perubahan kode; tidak ada uji baru.
+
 ## 0o. Data master sintetis untuk server development — 7 Nov
 
 **Permintaan PO (Firman, 7 Nov):** "buatkan semua data data master secara sintetis dan langsung masukan ke database".
