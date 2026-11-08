@@ -21,11 +21,19 @@ describe('newRequestId', () => {
     for (let i = 0; i < 50; i++) expect(newRequestId()).toMatch(UUID_V4);
   });
 
-  it('sets the version and variant bits whatever the random bytes are', () => {
-    for (const fill of [0x00, 0xff]) {
-      vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a.fill(fill) });
-      expect(newRequestId()).toMatch(UUID_V4);
-    }
+  it('sets the version and variant bits whatever the random bytes are (exact output)', () => {
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a.fill(0x00) });
+    expect(newRequestId()).toBe('00000000-0000-4000-8000-000000000000');
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a.fill(0xff) });
+    expect(newRequestId()).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff');
+  });
+
+  it('takes its 16 bytes from getRandomValues, once, and nowhere else', () => {
+    const getRandomValues = vi.fn((a: Uint8Array) => a.fill(0x2a));
+    vi.stubGlobal('crypto', { getRandomValues });
+    expect(newRequestId()).toBe('2a2a2a2a-2a2a-4a2a-aa2a-2a2a2a2a2a2a');
+    expect(getRandomValues).toHaveBeenCalledTimes(1);
+    expect(getRandomValues.mock.calls[0]![0]).toHaveLength(16);
   });
 
   it('does not repeat (two submissions never share an id)', () => {

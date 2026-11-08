@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **187/187** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **188/188** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -28,14 +28,22 @@ Keputusan yang saya ambil dan bisa diubah:
 | Area | Isi |
 |---|---|
 | **Perbaikan** | `newRequestId()` tahan konteks tidak aman (UUID v4 dari `getRandomValues`) |
-| **Uji** | `test/request-id.spec.ts` (4 uji): memakai `randomUUID` bila ada; UUID v4 sah tanpa `randomUUID`; bit versi/varian benar untuk byte semua-0 dan semua-1; 2000 id tanpa duplikat. Dengan kode lama 3 dari 4 uji gagal |
+| **Uji** | `test/request-id.spec.ts` (5 uji): memakai `randomUUID` bila ada; UUID v4 sah tanpa `randomUUID`; keluaran persis untuk byte semua-0 dan semua-0xff; 16 byte diambil dari `getRandomValues` tepat sekali; 2000 id tanpa duplikat. Dengan kode lama 4 dari 5 uji gagal |
 
 ### Cek
-- Web: 187/187 uji, typecheck 0 error TS, pseudo-locale `--check`, `pnpm check:tenant-rules` bersih.
+- Web: 188/188 uji, typecheck 0 error TS, pseudo-locale `--check`, `pnpm check:tenant-rules` bersih.
 - Browser, build produksi, `crypto.randomUUID` dihapus lewat skrip awal halaman (meniru `http://` biasa): **sebelum** perbaikan, daftar resep kehilangan barisnya dan halaman rincian kosong dengan error konsol `crypto.randomUUID is not a function`; **sesudah**, daftar tampil, klik baris membuka rincian, buka langsung URL rincian juga tampil, penyerahan obat berhasil (id baru diterima API), dialog "Receive goods" terbuka, tanpa error. Kontrol di konteks aman tidak berubah.
 
 ### Review independen
-(Subagent baru sedang meninjau perubahan ini; temuan dan tindak lanjutnya dicatat di sini setelah selesai.)
+Subagent baru meninjau diff dan uji (tanpa kesimpulan saya). Vonis: setujui, tanpa temuan yang menghalangi.
+- **Terkonfirmasi benar:** 100.000 id cadangan lolos `z.string().uuid()` milik API (termasuk byte semua-0 dan semua-0xff); `getRandomValues` memang tersedia di konteks tidak aman (hanya `crypto.subtle` dan `randomUUID` yang dibatasi); semua pemanggil membuat ulang id seperti dulu dan API hanya memakainya sebagai kunci (`UNIQUE (organization_id, request_id)`), jadi semantik idempotensi tidak berubah; tidak ada API konteks-aman lain yang tak terjaga saat halaman dibangun (clipboard, sidik jari, unduhan, PWA semuanya sudah dibungkus atau dilewati).
+- **Kelemahan di uji (benar, diperbaiki):** uji cadangan hanya memeriksa bentuk, jadi tetap lulus bila fungsi memakai `randomUUID` Node atau `Math.random`. Kini ada uji keluaran persis (`00000000-0000-4000-8000-000000000000`, `ffffffff-ffff-4fff-bfff-ffffffffffff`) dan uji `vi.fn` bahwa 16 byte diambil dari `getRandomValues` tepat sekali. Mutan "ambil byte dari `node:crypto`" kini gagal di 2 uji. Uji kini 5, web 188/188.
+- **Nit, tidak diubah:** `newIdempotencyKey` (tagihan) memakai `Math.random` di `http://` dan punya generator sendiri; bisa dipakai bersama `newRequestId` kelak. Komentar di `useBilling.ts:253` terletak di atas fungsi yang salah (sudah ada sebelumnya).
+
+### Batasan yang dicatat (server http, bukan cacat baru)
+- **Sidik jari perangkat** (`useFingerprint.ts`, sinyal penyalahgunaan hpm AC-2) memakai `crypto.subtle`, yang tidak ada di `http://`: fungsinya mengembalikan `undefined`, pendaftaran tetap jalan, tetapi sinyal "perangkat sama" tidak pernah aktif di server development. Jangan menguji aturan itu di sana.
+- **Tombol salin** (password sementara, kode klinik, kode pemulihan) diam saja di `http://` karena `navigator.clipboard` tidak ada; kolomnya tetap bisa diseleksi. Paling terasa untuk kode pemulihan MFA, yang kini `off`.
+- Uji web memakai vitest tanpa browser, jadi tidak ada uji otomatis bahwa layar tampil di `http://`; `localhost` dianggap konteks aman sehingga menyembunyikan cacat ini. Cek browser memakai penghapusan `crypto.randomUUID` lewat skrip awal halaman, atau alamat IP LAN.
 
 ### Belum termasuk
 - Belum dicoba di server Anda: perilakunya direproduksi dengan meniru konteks tidak aman di browser uji. Di server yang sama, daftar resep Anda *tampil* sebelum perbaikan (dugaan: tab/versi yang berbeda), jadi konfirmasi akhir ada pada Anda setelah `update.sh`.
@@ -795,7 +803,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 187/187
+pnpm --filter @ucms/web test       # harus 188/188
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```
