@@ -69,10 +69,10 @@ flowchart TD
     V -- off, server dev --> D[Provisioning atomik:<br/>klinik, site utama, 7 peran, konfigurasi awal,<br/>admin pertama, notifikasi selamat datang]
     D --> F[Admin masuk otomatis]
     F --> G[Setup wizard /setup]
-    G --> G1[1. Akun: MFA bila on, terima ToS/DPA]
-    G1 --> G2[2. Profil: nama, alamat, kota, telepon/e-mail]
-    G2 --> G3[3. Lokalisasi: bahasa, mata uang, zona waktu]
-    G3 --> G4[4. Regulasi: field wajib, jendela koreksi, lisensi praktisi]
+    G --> G1[Langkah 1 — Akun: MFA bila on, terima ToS/DPA]
+    G1 --> G2[Langkah 2 — Profil: nama, alamat, kota, telepon/e-mail]
+    G2 --> G3[Langkah 3 — Lokalisasi: bahasa, mata uang, zona waktu]
+    G3 --> G4[Langkah 4 — Regulasi: field wajib, jendela koreksi, lisensi praktisi]
     G4 --> H[Klinik aktif]
 ```
 
