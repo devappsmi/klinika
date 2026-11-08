@@ -23,7 +23,8 @@
   "pnpm": {
     "overrides": {
       "fastify": "5.12.7",
-      "light-my-request": "6.6.0"
+      "light-my-request": "6.6.0",
+      "node-forge@<1.4.1": ">=1.4.1"
     }
   }
 }
