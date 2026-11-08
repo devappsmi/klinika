@@ -7,7 +7,7 @@
 | **Sumber** | Kode API (`apps/api`), layar web (`apps/web/pages`), `README.md` per irisan, log status `Fase-1-Kickoff-Kode-WS1.md` |
 | **Rujukan** | Kode FR-xxx = Function List; BR-xxx = aturan bisnis BRD v1.3 |
 
-Diagram memakai Mermaid (tampil langsung di GitHub). Nama menu ditulis seperti di aplikasi (bahasa Inggris).
+Diagram memakai Mermaid (tampil langsung di GitHub). Versi gambar (PNG, untuk Word/PowerPoint) ada di `docs/diagrams/`, bernomor sesuai urutan diagram di dokumen ini; setelah diagram diubah, gambar perlu dibuat ulang. Nama menu ditulis seperti di aplikasi (bahasa Inggris).
 
 ---
 
@@ -33,6 +33,55 @@ flowchart LR
     K --> M[Klaim ke penjamin]
     L --> N[Tutup kasir]
     M --> O[Piutang & pelunasan klaim]
+```
+
+### Alur per peran (swimlane)
+
+Alur yang sama, dikelompokkan menurut siapa yang mengerjakan tiap langkah:
+
+```mermaid
+flowchart TB
+    subgraph RES[Resepsionis]
+        direction LR
+        R1([Pasien datang]) --> R2{Janji temu?}
+        R2 -- ya --> R3[Check-in]
+        R2 -- tidak --> R4[Cari / daftar pasien<br/>cek duplikat]
+        R4 --> R5[Tiket antrean walk-in]
+        R3 --> R6[Antrean hari ini]
+        R5 --> R6
+    end
+    subgraph PER[Perawat]
+        direction LR
+        P1[Triase: keluhan,<br/>tanda vital]
+    end
+    subgraph DOK[Dokter]
+        direction LR
+        D1[Ambil alih kunjungan<br/>tinjau alergi] --> D2[Diagnosis ICD-10,<br/>tindakan, rencana]
+        D2 --> D3[Resep: tinjau alergi,<br/>tanda tangan]
+        D2 --> D4[Tanda tangan<br/>rekam medis]
+    end
+    subgraph APT[Farmasi]
+        direction LR
+        A1[Worklist resep] --> A2[Serah obat FEFO<br/>stok berkurang]
+        A2 --> A3[Label obat]
+    end
+    subgraph KAS[Kasir]
+        direction LR
+        K1[Draf invoice dari kunjungan<br/>+ obat yang diserahkan] --> K2[Pecah: pasien / penjamin]
+        K2 --> K3[Finalisasi]
+        K3 --> K4[Bayar + kuitansi]
+        K4 --> K5[Tutup kasir]
+        K3 --> K6[Klaim penjamin]
+    end
+    subgraph PJM[Penjamin]
+        direction LR
+        J1[Terima klaim] --> J2[Bayar klaim<br/>atau write-off]
+    end
+    R6 --> P1 --> D1
+    D3 --> A1
+    D4 --> K1
+    A2 -. biaya obat .-> K1
+    K6 --> J1
 ```
 
 Di luar alur harian itu ada proses penyiapan klinik (§2–3), laporan (§12), audit dan akses darurat (§13), serta proses platform oleh Syntechmi (§14).
@@ -306,7 +355,7 @@ flowchart TD
     A[Invoice baru] --> B{Penjamin pasien yang berlaku<br/>di tanggal layanan}
     B -- satu --> C[Dipakai otomatis]
     B -- beberapa --> D[Kasir memilih]
-    B -- tidak ada --> E[Bayar sendiri, alasan ditampilkan]
+    B -- tidak ada --> E[Bayar sendiri, alasan ditampilkan<br/>semua baris ke pasien]
     C --> F[Tiap baris: ditanggung kontrak →<br/>penjamin dengan harga daftar penjamin;<br/>lainnya → pasien]
     D --> F
     F --> G{Pindah pihak?}
@@ -314,6 +363,7 @@ flowchart TD
     G -- ke penjamin padahal tidak ditanggung --> H[Perlu otorisasi]
     H --> F
     G -- tidak --> I[Finalisasi]
+    E --> I
     I --> J[Bagian penjamin otomatis menjadi klaim]
     I --> K[Pasien membayar bagiannya]
     J --> L[Klaim: open → submitted → partly paid → paid<br/>atau written off / void]
