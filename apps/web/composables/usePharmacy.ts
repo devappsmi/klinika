@@ -174,8 +174,21 @@ export const MOVEMENT_ICON: Record<MovementKind, string> = {
   opname: 'mdi-clipboard-check-outline',
 };
 
-/** A fresh id per submission: a retried or double-clicked request posts once. */
-export const newRequestId = () => crypto.randomUUID();
+/**
+ * A fresh id per submission: a retried or double-clicked request posts once. The API wants a UUID.
+ * `crypto.randomUUID` exists only in a secure context (HTTPS or localhost); the development
+ * server is plain HTTP by IP, where calling it throws while the page is being built and leaves
+ * the screen blank. `getRandomValues` works everywhere, so the id is built from it (UUID v4).
+ */
+export function newRequestId(): string {
+  const c = globalThis.crypto;
+  if (typeof c.randomUUID === 'function') return c.randomUUID();
+  const b = c.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40; // version 4
+  b[8] = (b[8]! & 0x3f) | 0x80; // variant 10
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 /** "12,5" / "12.5" → "12.5" (at most 3 decimals, no sign) or null. */
 export function parseQuantity(v: string | number | null | undefined, allowZero = false): string | null {
