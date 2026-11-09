@@ -84,6 +84,34 @@ flowchart TB
     K6 --> J1
 ```
 
+### Tampilan layar tiap langkah
+
+Setiap langkah swimlane di atas, dengan screenshot layar aplikasi yang sebenarnya (versi `main` 9 Nov 2026, tampilan Sky). Satu kunjungan sintetis dijalankan dari awal sampai akhir: Bagus Prasetyo, pasien baru peserta Asuransi Sehat Sentosa (fiktif), datang tanpa janji dengan batuk pilek dan demam; tiap layar diambil sebagai akun peran yang mengerjakannya. Gambar ada di `docs/screenshots/alur-per-peran/`.
+
+| Kode | Peran | Langkah | Screenshot |
+|---|---|---|---|
+| R1 | Resepsionis | Cari pasien | [r1-cari-pasien](screenshots/alur-per-peran/r1-cari-pasien.jpg) |
+| R4 | Resepsionis | Daftar pasien baru, halaman pasien | [r4-daftar-pasien-baru](screenshots/alur-per-peran/r4-daftar-pasien-baru.jpg) · [r4b-halaman-pasien](screenshots/alur-per-peran/r4b-halaman-pasien.jpg) |
+| R2 | Resepsionis | Janji temu hari ini | [r2-janji-temu](screenshots/alur-per-peran/r2-janji-temu.jpg) |
+| R3 | Resepsionis | Check-in janji temu | [r3-check-in-janji-temu](screenshots/alur-per-peran/r3-check-in-janji-temu.jpg) |
+| R5 | Resepsionis | Tiket antrean walk-in | [r5-walk-in](screenshots/alur-per-peran/r5-walk-in.jpg) |
+| R6 | Resepsionis | Antrean hari ini | [r6-antrean](screenshots/alur-per-peran/r6-antrean.jpg) |
+| P1 | Perawat | Triase: keluhan, tanda vital, alergi | [p1-triase-perawat](screenshots/alur-per-peran/p1-triase-perawat.jpg) |
+| D1 | Dokter | Ambil alih kunjungan, gerbang alergi | [d1-gerbang-alergi](screenshots/alur-per-peran/d1-gerbang-alergi.jpg) |
+| D2 | Dokter | Diagnosis ICD-10, catatan, rencana | [d2-diagnosis-rencana](screenshots/alur-per-peran/d2-diagnosis-rencana.jpg) |
+| D3 | Dokter | Resep (draf, cetak) | [d3a-resep-draf](screenshots/alur-per-peran/d3a-resep-draf.jpg) · [d3b-resep-cetak](screenshots/alur-per-peran/d3b-resep-cetak.jpg) |
+| D4 | Dokter | Rekam medis ditandatangani | [d4-rekam-medis-ditandatangani](screenshots/alur-per-peran/d4-rekam-medis-ditandatangani.jpg) |
+| A1 | Farmasi | Worklist resep | [a1-worklist-farmasi](screenshots/alur-per-peran/a1-worklist-farmasi.jpg) |
+| A2 | Farmasi | Serah obat FEFO | [a2a-serah-obat](screenshots/alur-per-peran/a2a-serah-obat.jpg) · [a2b-obat-diserahkan](screenshots/alur-per-peran/a2b-obat-diserahkan.jpg) |
+| A3 | Farmasi | Label obat | [a3-label-obat](screenshots/alur-per-peran/a3-label-obat.jpg) |
+| K1 | Kasir | Worklist kasir, draf invoice | [k1a-worklist-kasir](screenshots/alur-per-peran/k1a-worklist-kasir.jpg) · [k1b-k2-draf-invoice-split](screenshots/alur-per-peran/k1b-k2-draf-invoice-split.jpg) |
+| K2–K3 | Kasir | Pecah pasien/penjamin, finalisasi | [k3-invoice-final](screenshots/alur-per-peran/k3-invoice-final.jpg) |
+| K4 | Kasir | Pembayaran, kuitansi | [k4a-pembayaran](screenshots/alur-per-peran/k4a-pembayaran.jpg) · [k4b-kuitansi](screenshots/alur-per-peran/k4b-kuitansi.jpg) |
+| K5 | Kasir | Tutup kasir | [k5a-tutup-kasir](screenshots/alur-per-peran/k5a-tutup-kasir.jpg) · [k5b-laporan-tutup-kasir](screenshots/alur-per-peran/k5b-laporan-tutup-kasir.jpg) |
+| K6 | Kasir | Klaim penjamin, piutang | [k6-piutang-klaim](screenshots/alur-per-peran/k6-piutang-klaim.jpg) |
+| J1 | Penjamin | Paket klaim | [j1-paket-klaim](screenshots/alur-per-peran/j1-paket-klaim.jpg) |
+| J2 | Penjamin | Klaim dibayar, piutang lunas | [j2-klaim-dibayar](screenshots/alur-per-peran/j2-klaim-dibayar.jpg) · [k6b-piutang-setelah-bayar](screenshots/alur-per-peran/k6b-piutang-setelah-bayar.jpg) |
+
 Di luar alur harian itu ada proses penyiapan klinik (§2–3), laporan (§12), audit dan akses darurat (§13), serta proses platform oleh Syntechmi (§14).
 
 ### Peran bawaan (role template)
