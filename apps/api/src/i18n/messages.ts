@@ -53,7 +53,7 @@ export function hasMessage(key: string, locale = 'en'): boolean {
 export const EMAIL_TEMPLATES = [
   'password_reset', 'password_changed', 'mfa_reset', 'account_invited',
   // WS-5 sign-up (platform outbox)
-  'signup_verify', 'signup_welcome', 'signup_held', 'signup_approved', 'signup_rejected',
+  'signup_verify', 'signup_welcome', 'signup_welcome_single', 'signup_held', 'signup_approved', 'signup_rejected',
 ] as const;
 
 /** Data keys whose values are secrets (one-time links); scrubbed from the outbox after delivery. */

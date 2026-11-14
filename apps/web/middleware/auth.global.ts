@@ -22,7 +22,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
   const auth = useAuth();
   if (!auth.loaded.value) await auth.refresh();
-  const away = tenancyRedirect(to.path, { single: tenancy.single.value, needsSetup: tenancy.needsSetup.value, signedIn: Boolean(auth.me.value) });
+  const state = () => ({ single: tenancy.single.value, needsSetup: tenancy.needsSetup.value, signedIn: Boolean(auth.me.value) });
+  let away = tenancyRedirect(to.path, state());
+  if (away === '/signup' && to.path !== '/signup') {
+    // The set-up may have finished since this page was opened (another tab, a confirmed e-mail link, a sign-out):
+    // look again before sending anyone to a form that is closed by now.
+    await tenancy.refresh();
+    away = tenancyRedirect(to.path, state());
+  }
   if (away && away !== to.path) return navigateTo(away);
 
   if (!auth.me.value) {

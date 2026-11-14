@@ -171,9 +171,13 @@ export class SignupService implements OnModuleInit {
   async publicConfig() {
     const s = signupSettings();
     const single = singleTenant();
-    const needsSetup = single && (await this.db.countOrganizations()) === 0;
+    const clinics = single ? await this.db.countOrganizations() : 0;
+    const needsSetup = single && clinics === 0;
     const open = getEnv().SIGNUP_ENABLED === 'on' && (!single || needsSetup);
-    return { tenancy: getEnv().TENANCY, needsSetup, enabled: open, minPasswordLength: SIGNUP_PASSWORD_POLICY.minPasswordLength, resendCooldownSeconds: s.resendCooldownSeconds, emailVerification: emailVerificationRequired() };
+    // Whether sign-in asks for a Clinic ID: always on a multi-clinic server, and on a single-clinic one only
+    // while it holds several clinics anyway (a server switched over from multi), so nobody is locked out.
+    const clinicIdRequired = !single || clinics > 1;
+    return { tenancy: getEnv().TENANCY, needsSetup, clinicIdRequired, enabled: open, minPasswordLength: SIGNUP_PASSWORD_POLICY.minPasswordLength, resendCooldownSeconds: s.resendCooldownSeconds, emailVerification: emailVerificationRequired() };
   }
 
   // ---------------------------------------------------------------------------
@@ -464,10 +468,11 @@ export class SignupService implements OnModuleInit {
    * `verified` = the e-mail link was used (recorded); otherwise the skip is recorded instead.
    */
   private async admit(tx: Tx, row: SignupRequestRow, meta: SignupMeta, verified: boolean, extraFlags: RiskFlag[] = []): Promise<{ kind: 'held' } | { kind: 'provision'; row: SignupRequestRow }> {
-    if (row.status === 'held') return { kind: 'held' };
+    // A single-clinic server has no reviewer: nothing is held there, not even a request left over from multi mode.
+    if (row.status === 'held' && !singleTenant()) return { kind: 'held' };
     const now = new Date();
     const verifiedAt = verified ? (row.emailVerifiedAt ?? now) : row.emailVerifiedAt;
-    const flags = [...extraFlags, ...(await this.riskFlags(tx, row))];
+    const flags = singleTenant() ? [] : [...extraFlags, ...(await this.riskFlags(tx, row))];
     if (flags.length) {
       await tx.update(signupRequest).set({ status: 'held', riskFlags: flags, emailVerifiedAt: verifiedAt }).where(eq(signupRequest.id, row.id));
       // Its text thanks the applicant for confirming the address: only sent once it was confirmed.
@@ -558,7 +563,7 @@ export class SignupService implements OnModuleInit {
             const loginUrl = singleTenant() ? `${getEnv().WEB_ORIGIN}/auth/login` : `${getEnv().WEB_ORIGIN}/auth/login?clinic=${encodeURIComponent(slug)}`;
             await this.mailer.queue(tx, {
               to: row.email,
-              template: opts.review ? 'signup_approved' : 'signup_welcome',
+              template: opts.review ? 'signup_approved' : singleTenant() ? 'signup_welcome_single' : 'signup_welcome',
               locale: row.locale,
               data: { displayName: row.displayName, clinic: row.clinicName, slug, email: row.email, loginUrl },
             });

@@ -139,11 +139,12 @@ export class ProvisioningService {
     }
   }
 
-  /** The insert sequence, inside a transaction already bound to `organizationId`. */
   /**
    * TENANCY=single: the server holds one clinic. Checked INSIDE the provisioning transaction, under an
    * advisory lock, so two people opening the first-run page at once cannot both create a clinic: the second
    * waits for the first to commit, then sees its row in organization_directory (no RLS, every clinic).
+   * This relies on READ COMMITTED, the default here: the count, taken after the lock is granted, sees the
+   * winner's committed row (the directory row is written by a trigger in the winner's own transaction).
    */
   private async assertRoomForTheOnlyClinic(tx: Tx): Promise<void> {
     await tx.execute(sql`select pg_advisory_xact_lock(${SINGLE_TENANT_LOCK[0]}, ${SINGLE_TENANT_LOCK[1]})`);
@@ -151,6 +152,7 @@ export class ProvisioningService {
     if ((r?.n ?? 0) > 0) throw new ConflictException({ code: 'SETUP_COMPLETE', message: 'This server already has its clinic. Sign in instead.' });
   }
 
+  /** The insert sequence, inside a transaction already bound to `organizationId`. */
   private async provisionIn(tx: Tx, organizationId: string, input: ProvisionInput): Promise<Omit<ProvisionResult, 'durationMs'>> {
     this.fault('organization');
     await tx.insert(organization).values({ id: organizationId, slug: input.slug, name: input.name, countryCode: input.countryCode, timezone: input.timezone, status: 'provisioning', source: input.source });

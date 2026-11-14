@@ -7,8 +7,10 @@ useHead({ title: t('auth.signIn') });
 const auth = useAuth();
 const route = useRoute();
 const tenancy = useTenancy();
-// A single-clinic server has one clinic: no Clinic ID to type, and no "new clinic" link (the set-up page is closed).
+// A single-clinic server has one clinic: no "new clinic" link (the set-up page is closed), and no Clinic ID to
+// type unless it holds several clinics anyway.
 const single = tenancy.single;
+const showClinicId = tenancy.showClinicId;
 
 const form = reactive({ organizationSlug: '', email: '', password: '' });
 const mfa = reactive({ token: '', code: '', useRecovery: false, recoveryCode: '' });
@@ -18,14 +20,14 @@ const error = ref<string | null>(null);
 const retryAfter = ref<number | null>(null);
 
 try {
-  if (!single.value) form.organizationSlug = (typeof route.query.clinic === 'string' ? route.query.clinic : null) ?? localStorage.getItem('ucms.lastClinic') ?? '';
+  if (showClinicId.value) form.organizationSlug = (typeof route.query.clinic === 'string' ? route.query.clinic : null) ?? localStorage.getItem('ucms.lastClinic') ?? '';
 } catch {
   /* storage unavailable */
 }
 
 async function finish() {
   try {
-    if (!single.value) localStorage.setItem('ucms.lastClinic', form.organizationSlug);
+    if (showClinicId.value) localStorage.setItem('ucms.lastClinic', form.organizationSlug);
   } catch {
     /* ignore */
   }
@@ -78,7 +80,7 @@ async function submitMfa() {
       <VAlert v-if="error" type="error" variant="tonal" class="mb-4" :text="error" />
 
       <VForm v-if="step === 'credentials'" @submit.prevent="submit">
-        <VTextField v-if="!single" v-model="form.organizationSlug" :label="t('auth.clinicId')" :hint="t('auth.clinicIdHint')" persistent-hint prepend-inner-icon="mdi-hospital-building" autocomplete="organization" class="mb-3" required />
+        <VTextField v-if="showClinicId" v-model="form.organizationSlug" :label="t('auth.clinicId')" :hint="t('auth.clinicIdHint')" persistent-hint prepend-inner-icon="mdi-hospital-building" autocomplete="organization" class="mb-3" required />
         <VTextField v-model="form.email" type="email" :label="t('auth.email')" prepend-inner-icon="mdi-email-outline" autocomplete="username" class="mb-3" required />
         <VTextField v-model="form.password" type="password" :label="t('auth.password')" prepend-inner-icon="mdi-lock-outline" autocomplete="current-password" class="mb-4" required />
         <VBtn type="submit" color="primary" block size="large" :loading="busy">{{ t('auth.signIn') }}</VBtn>

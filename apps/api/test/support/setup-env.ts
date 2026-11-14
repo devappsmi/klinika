@@ -25,6 +25,9 @@ process.env.PLATFORM_API_KEY = process.env.PLATFORM_API_KEY ?? 'test-platform-ke
 // The full data export is off by default (PO, 26 Oct); its tests keep it working. The
 // switched-off behaviour is tested in test/export/data-export.spec.ts.
 process.env.DATA_EXPORT = 'on';
+// The suite runs the multi-clinic server (the app default); a developer's .env may say TENANCY=single (the VPS
+// kit does). The single-clinic cases switch it per test (test/single-tenant).
+process.env.TENANCY = 'multi';
 // WS-5: the harness signs a tenant up from 127.0.0.1 in every spec file. Lift the sign-up
 // limits and abuse thresholds globally; signup.spec.ts tightens them per test case.
 process.env.SIGNUP_RL_IP = process.env.SIGNUP_RL_IP ?? '100000/1h';

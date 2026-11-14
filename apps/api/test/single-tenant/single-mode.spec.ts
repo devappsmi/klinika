@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resetEnvCache } from '../../src/config/env.js';
 import { invalidateLegalCache } from '../../src/legal/legal.queries.js';
+import { PLATFORM_KEY_HEADER } from '../../src/tenant/tenant-scope.guard.js';
 import { getHarness, type Harness } from '../support/app.js';
 
 /**
@@ -18,18 +19,26 @@ describe('TENANCY switch on a server with several clinics', () => {
   });
   afterAll(async () => h.close());
 
-  async function withTenancy<T>(value: 'single' | 'multi', fn: () => Promise<T>): Promise<T> {
-    process.env.TENANCY = value;
+  async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): Promise<T> {
+    const prev: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(vars)) {
+      prev[k] = process.env[k];
+      process.env[k] = v;
+    }
     resetEnvCache();
     invalidateLegalCache();
     try {
       return await fn();
     } finally {
-      delete process.env.TENANCY;
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
       resetEnvCache();
       invalidateLegalCache();
     }
   }
+  const withTenancy = <T>(value: 'single' | 'multi', fn: () => Promise<T>) => withEnv({ TENANCY: value }, fn);
 
   const form = (email: string) => ({
     email,
@@ -47,7 +56,7 @@ describe('TENANCY switch on a server with several clinics', () => {
 
   it('multi (the default) is unchanged: sign-up is open, the Clinic ID is required, the platform console works', async () => {
     await withTenancy('multi', async () => {
-      expect((await h.app.inject({ method: 'GET', url: '/v1/signup/config' })).json()).toMatchObject({ tenancy: 'multi', needsSetup: false, enabled: true });
+      expect((await h.app.inject({ method: 'GET', url: '/v1/signup/config' })).json()).toMatchObject({ tenancy: 'multi', needsSetup: false, enabled: true, clinicIdRequired: true });
       const bare = await login({ email: h.tenantA.admin.email, password: h.tenantA.admin.password });
       expect(bare.statusCode).toBe(400);
       expect(JSON.stringify(bare.json())).toContain('organizationSlug');
@@ -57,7 +66,7 @@ describe('TENANCY switch on a server with several clinics', () => {
 
   it('single, clinics already exist: the set-up page is closed (config, sign-up, resend)', async () => {
     await withTenancy('single', async () => {
-      expect((await h.app.inject({ method: 'GET', url: '/v1/signup/config' })).json()).toMatchObject({ tenancy: 'single', needsSetup: false, enabled: false });
+      expect((await h.app.inject({ method: 'GET', url: '/v1/signup/config' })).json()).toMatchObject({ tenancy: 'single', needsSetup: false, enabled: false, clinicIdRequired: true }); // several clinics: the Clinic ID still tells them apart
       const signup = await h.app.inject({ method: 'POST', url: '/v1/signup', payload: form('owner@single-closed.test') });
       expect(signup.statusCode).toBe(409);
       expect(signup.json()).toMatchObject({ code: 'SETUP_COMPLETE' });
@@ -73,6 +82,26 @@ describe('TENANCY switch on a server with several clinics', () => {
       expect(bare.statusCode).toBe(401);
       const withId = await login({ organizationSlug: h.tenantA.slug, email: h.tenantA.admin.email, password: h.tenantA.admin.password });
       expect(withId.statusCode).toBe(200);
+    });
+  });
+
+  it('percent-encoded paths do not slip past the switches (the router decodes them): the platform console and the data export', async () => {
+    const key = { [PLATFORM_KEY_HEADER]: process.env.PLATFORM_API_KEY! };
+    await withTenancy('single', async () => {
+      for (const url of ['/v1/%70latform/signups?status=held', '/v1/platfor%6d/signups', '/%76%31/platform/signups']) {
+        const r = await h.app.inject({ method: 'GET', url, headers: key });
+        expect(r.statusCode, url).toBe(404);
+        expect(r.json(), url).toMatchObject({ code: 'FEATURE_OFF' });
+      }
+    });
+    // multi: the same encoded path still reaches the console (it is the same route)
+    expect((await h.app.inject({ method: 'GET', url: '/v1/%70latform/signups?status=held', headers: key })).statusCode).toBe(200);
+    await withEnv({ DATA_EXPORT: 'off' }, async () => {
+      for (const url of ['/v1/data-export', '/v1/data-%65xport']) {
+        const r = await h.as(h.tenantA.admin, { method: 'GET', url });
+        expect(r.statusCode, url).toBe(404);
+        expect(r.json(), url).toMatchObject({ code: 'FEATURE_OFF' });
+      }
     });
   });
 
