@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A figure card for the Home dashboard ("Sky" look): a tinted icon on the left, the figure and its
+ * A figure card for the Home dashboard ("Bento" look): a tinted icon on the left, the figure and its
  * label, an optional change badge, and (full size) a footnote with a small trend line. A card in
  * amber or red is tinted all over: those two tones mean "needs attention". With `to` the whole card
  * is a link to the worklist or report the figure comes from. `compact` drops the footer for plain counts.
@@ -56,7 +56,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   height: 100%;
   padding: 18px 20px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 22px;
+  border-radius: 28px;
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
   text-decoration: none;
@@ -110,7 +110,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 16px;
+  border-radius: 18px;
   background: rgb(var(--tone-surface));
   color: rgb(var(--tone));
   font-size: 1.5rem;
@@ -125,7 +125,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
 }
 .kpi__value {
   font-size: 1.85rem;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -135,7 +135,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
   margin-top: 2px;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-size: 0.95rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 .kpi__foot {
   display: flex;
@@ -157,7 +157,7 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
 .kpi--compact {
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 18px;
+  border-radius: 22px;
   background: rgb(var(--v-theme-surface-light));
 }
 .kpi--compact.kpi--amber,
@@ -167,11 +167,12 @@ const showSpark = computed(() => !!props.spark && hasSignal(props.spark));
 .kpi--compact .kpi__icon {
   width: 42px;
   height: 42px;
-  border-radius: 13px;
+  border-radius: 14px;
   font-size: 1.25rem;
 }
 .kpi--compact .kpi__main {
-  flex-basis: 100px;
+  /* A long figure (money) drops under the icon instead of breaking inside its digits. */
+  flex-basis: 130px;
 }
 .kpi--compact .kpi__value {
   font-size: 1.5rem;

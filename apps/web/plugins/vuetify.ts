@@ -4,7 +4,7 @@ import { aliases, mdi } from 'vuetify/iconsets/mdi';
 import { initialColorMode } from '~/theme/color-mode';
 import { ucmsThemes } from '~/theme/ucms-theme';
 
-// One look for every text-entry control: soft outlined field, 14 px corners. Selects and text
+// One look for every text-entry control: soft outlined field, 20 px corners. Selects and text
 // areas used Vuetify's filled default before, which sat oddly next to the text fields.
 const field = { variant: 'outlined', density: 'comfortable', rounded: 'lg' } as const;
 

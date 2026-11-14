@@ -11,7 +11,7 @@ const wide = computed(() => Boolean(useRoute().meta.wide));
         <VCol cols="12" :sm="wide ? 11 : 8" :md="wide ? 8 : 5" :lg="wide ? 6 : 4">
           <div class="text-center mb-6">
             <BrandMark :size="44" />
-            <div class="text-h5 font-weight-medium mt-3">{{ t('app.name') }}</div>
+            <div class="text-h5 font-weight-bold mt-3">{{ t('app.name') }}</div>
             <div class="text-body-2 text-medium-emphasis">{{ t('app.tagline') }}</div>
           </div>
           <slot />

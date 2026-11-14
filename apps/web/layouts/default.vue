@@ -1,37 +1,34 @@
 <script setup lang="ts">
 /**
- * Application shell ("Sky" look, 8 Nov 2026): a grouped navigation panel that floats on the
- * light-blue page and folds into an icon rail, a 72 px top bar with a patient-search pill, and a
- * drawer on narrow screens. The rail keeps the "02 Patient Shell" behaviour (Arah-Design-UI):
- * see `inPatient` below.
+ * Application shell ("Bento" look, 14 Nov 2026): on wide screens a floating white pill bar on the
+ * grey page holds the brand, the everyday sections as pills (the current one in navy), two menus
+ * for the rest (Clinic, Settings), patient search, notifications, the colour mode and the account
+ * menu. Below 1280 px the sections move into a drawer (the same grouped list as before), opened
+ * from the menu button. The bar wraps onto a second row instead of clipping when a longer
+ * language needs the room.
  */
 import { useDisplay } from 'vuetify';
 
-const { t, locale, setLocale } = useI18n();
+const { t, locale, locales, setLocale } = useI18n();
 const auth = useAuth();
 const route = useRoute();
-// Patient Shell (Arah Design 02): opening a patient or an encounter folds the main navigation
-// into an icon rail so the patient's own band and tabs get the width. The toggle still works.
-const inPatient = (path: string) => /^\/(patients|encounters|invoices)\/[^/]+/.test(path);
-const rail = ref(inPatient(route.path));
-watch(() => route.path, (p, prev) => { if (inPatient(p) !== inPatient(prev ?? '')) rail.value = inPatient(p); });
 
-// Wide screens: the sidebar is always there (full or rail). Narrow screens: a drawer that
-// opens from the menu button and closes when a page is chosen.
-const { mdAndUp } = useDisplay();
+// Wide screens: the pill bar. Narrow screens: a drawer that opens from the menu button and closes
+// when a page is chosen. The switch is at 1280 px (Vuetify's own `lg` starts at 1145 px).
+const BAR_MIN_WIDTH = 1280;
+const { width } = useDisplay();
+const lgAndUp = computed(() => width.value >= BAR_MIN_WIDTH);
 const drawer = ref(false);
-const isRail = computed(() => mdAndUp.value && rail.value);
-function toggleNav() {
-  if (mdAndUp.value) rail.value = !rail.value;
-  else drawer.value = !drawer.value;
-}
 watch(() => route.path, () => { drawer.value = false; });
+watch(lgAndUp, (wide) => { if (wide) drawer.value = false; });
 
 // Patient search from anywhere: hands the text to the patient register, which runs the search.
 const search = ref('');
+const searchOpen = ref(false);
 const canSearchPatients = computed(() => auth.can('patients.read') || auth.can('patients.read_limited'));
 async function searchPatients() {
   const q = search.value.trim();
+  searchOpen.value = false;
   await navigateTo({ path: '/patients', query: q ? { q } : {} });
   search.value = ''; // the register has its own box now; two boxes with the same text drift apart
 }
@@ -78,12 +75,25 @@ const activeTo = computed(() => {
     .sort((a, b) => b.to.length - a.to.length)[0]?.to;
 });
 
-// Home and the setup wizard stand alone at the top; the rest sit under a label.
+// ---- the narrow-screen drawer: Home and the setup wizard stand alone at the top; the rest sit under a label.
 const sections = computed(() =>
   ([null, 'frontDesk', 'clinic', 'settings'] as const)
     .map((key) => ({ key, items: nav.value.filter((i) => i.group === key) }))
     .filter((sec) => sec.items.length),
 );
+
+// ---- the wide-screen bar: the everyday sections as pills, in this order; everything else in two menus.
+// "My account" has its own place in the account menu.
+const BAR = ['/', '/setup', '/patients', '/appointments', '/queue', '/encounters', '/pharmacy', '/cashier', '/reports'];
+const barItems = computed(() => BAR.map((to) => nav.value.find((i) => i.to === to)).filter((i): i is NonNullable<typeof i> => !!i));
+const barMenus = computed(() =>
+  [
+    { key: 'clinic', items: nav.value.filter((i) => !BAR.includes(i.to) && i.group !== 'settings') },
+    { key: 'settings', items: nav.value.filter((i) => !BAR.includes(i.to) && i.group === 'settings' && i.to !== '/account') },
+  ].filter((m) => m.items.length),
+);
+
+const initials = computed(() => (auth.me.value?.displayName ?? '').split(/\s+/).map((w) => w.match(/\p{L}/u)?.[0]).filter((c): c is string => !!c).slice(0, 2).join('').toLocaleUpperCase());
 
 const { data: notifications, refresh: refreshNotifications } = useApi<{ id: string; title: string; body: string | null; readAt: string | null }[]>('/v1/notifications', { query: { unreadOnly: 'true' }, immediate: Boolean(auth.me.value) });
 async function markRead(id: string) {
@@ -93,79 +103,105 @@ async function markRead(id: string) {
 </script>
 
 <template>
-  <!-- Wide screens: a transparent drawer reserves the width (panel + 20 px margin all round) and the pale-blue panel
-       floats in it. Narrow screens: an ordinary drawer holding the same panel. -->
-  <VNavigationDrawer :model-value="mdAndUp || drawer" class="ucms-nav" :class="{ 'ucms-nav--floating': mdAndUp }" :rail="isRail" :permanent="mdAndUp" :temporary="!mdAndUp" :rail-width="120" :width="mdAndUp ? 295 : 275" :aria-label="t('nav.main')" @update:model-value="(v) => (drawer = v)">
-    <div class="ucms-nav__panel">
-      <div class="d-flex align-center ga-3 px-5 pt-5 pb-3">
-        <BrandMark />
-        <span v-if="!isRail" class="text-title-large font-weight-bold">{{ t('app.name') }}</span>
-      </div>
-      <VList nav density="comfortable" class="px-3 py-2">
-        <template v-for="sec in sections" :key="sec.key ?? 'top'">
-          <template v-if="sec.key">
-            <VListSubheader v-if="!isRail">{{ t(`nav.groups.${sec.key}`) }}</VListSubheader>
-            <VDivider v-else class="my-2" />
-          </template>
-          <VTooltip v-for="item in sec.items" :key="item.to" :text="t(item.label)" location="end" :disabled="!isRail">
-            <template #activator="{ props: tip }">
-              <VListItem v-bind="tip" :to="item.to" :prepend-icon="item.icon" :title="t(item.label)" :active="item.to === activeTo" />
-            </template>
-          </VTooltip>
-        </template>
-      </VList>
+  <!-- Narrow screens: the grouped list in a drawer. -->
+  <VNavigationDrawer v-if="!lgAndUp" v-model="drawer" temporary class="ucms-nav" :width="290" :aria-label="t('nav.main')">
+    <div class="d-flex align-center ga-3 px-5 pt-5 pb-3">
+      <BrandMark />
+      <span class="text-title-large font-weight-bold">{{ t('app.name') }}</span>
     </div>
+    <VList nav density="comfortable" class="px-3 py-2">
+      <template v-for="sec in sections" :key="sec.key ?? 'top'">
+        <VListSubheader v-if="sec.key">{{ t(`nav.groups.${sec.key}`) }}</VListSubheader>
+        <VListItem v-for="item in sec.items" :key="item.to" :to="item.to" :prepend-icon="item.icon" :title="t(item.label)" :active="item.to === activeTo" />
+      </template>
+    </VList>
   </VNavigationDrawer>
 
-  <VAppBar flat height="72" class="ucms-topbar ucms-topbar--page">
-    <VAppBarNavIcon :aria-label="t('nav.toggle')" @click="toggleNav" />
-    <VTextField
-      v-if="canSearchPatients"
-      v-model="search"
-      class="ucms-topsearch ml-1"
-      type="search"
-      density="comfortable"
-      hide-details
-      single-line
-      prepend-inner-icon="mdi-magnify"
-      enterkeyhint="search"
-      :placeholder="t('nav.searchPlaceholder')"
-      :aria-label="t('nav.searchPlaceholder')"
-      data-testid="global-search"
-      @keydown.enter="searchPatients"
-    />
-    <VSpacer />
-    <VChip v-if="auth.me.value?.breakGlassActive" color="clinical-allergy" variant="flat" class="mr-3" prepend-icon="mdi-alert">{{ t('breakGlass.activeBadge') }}</VChip>
-    <VMenu>
-      <template #activator="{ props }">
-        <VBtn v-bind="props" icon variant="text" :aria-label="t('notifications.title')">
-          <VBadge :content="notifications?.length ?? 0" :model-value="(notifications?.length ?? 0) > 0" color="error">
-            <VIcon icon="mdi-bell-outline" />
-          </VBadge>
-        </VBtn>
-      </template>
-      <VList width="360" density="compact">
-        <VListItem v-if="!notifications?.length" :title="t('notifications.empty')" />
-        <VListItem v-for="n in notifications ?? []" :key="n.id" :title="n.title" :subtitle="n.body ?? undefined" lines="three" @click="markRead(n.id)" />
-      </VList>
-    </VMenu>
-    <VBtnToggle :model-value="locale" density="compact" variant="outlined" mandatory class="mx-2 d-none d-sm-flex" @update:model-value="(v) => setLocale(v)">
-      <VBtn value="en" size="small">EN</VBtn>
-      <VBtn value="pseudo" size="small">ⓟⓢ</VBtn>
-    </VBtnToggle>
-    <ThemeToggle />
-    <VMenu>
-      <template #activator="{ props }">
-        <VBtn v-bind="props" variant="text" prepend-icon="mdi-account-circle" class="px-2 px-sm-3" :aria-label="auth.me.value?.displayName">
-          <span class="d-none d-sm-inline">{{ auth.me.value?.displayName }}</span>
-        </VBtn>
-      </template>
-      <VList density="compact">
-        <VListItem to="/account" prepend-icon="mdi-account-cog-outline" :title="t('nav.account')" />
-        <VListItem prepend-icon="mdi-logout" :title="t('auth.signOut')" @click="auth.logout()" />
-      </VList>
-    </VMenu>
-  </VAppBar>
+  <header class="ucms-bar-wrap">
+    <div class="ucms-bar">
+      <VBtn v-if="!lgAndUp" icon variant="text" :aria-label="t('nav.toggle')" :aria-expanded="drawer" data-testid="nav-toggle" @click="drawer = !drawer">
+        <VIcon icon="mdi-menu" />
+      </VBtn>
+      <NuxtLink to="/" class="ucms-brand" :aria-label="`${t('app.name')}, ${t('nav.home')}`">
+        <BrandMark />
+        <span class="ucms-brand__name">{{ t('app.name') }}</span>
+      </NuxtLink>
+
+      <nav v-if="lgAndUp" class="ucms-bar__nav" :aria-label="t('nav.main')">
+        <NuxtLink v-for="item in barItems" :key="item.to" :to="item.to" class="ucms-pill" :class="{ 'ucms-pill--active': item.to === activeTo }" :aria-current="item.to === activeTo ? 'page' : undefined">{{ t(item.label) }}</NuxtLink>
+        <VMenu v-for="m in barMenus" :key="m.key" location="bottom start" :offset="8">
+          <template #activator="{ props: menu }">
+            <button v-bind="menu" type="button" class="ucms-pill" :class="{ 'ucms-pill--active': m.items.some((i) => i.to === activeTo) }" :data-testid="`nav-menu-${m.key}`">
+              {{ t(`nav.groups.${m.key}`) }}
+              <VIcon icon="mdi-chevron-down" size="18" aria-hidden="true" />
+            </button>
+          </template>
+          <VList nav density="comfortable" class="ucms-menu-list">
+            <VListItem v-for="item in m.items" :key="item.to" :to="item.to" :prepend-icon="item.icon" :title="t(item.label)" :active="item.to === activeTo" />
+          </VList>
+        </VMenu>
+      </nav>
+      <VSpacer v-else />
+
+      <div class="ucms-bar__actions">
+        <VChip v-if="auth.me.value?.breakGlassActive" color="clinical-allergy" variant="flat" prepend-icon="mdi-alert">{{ t('breakGlass.activeBadge') }}</VChip>
+        <VMenu v-if="canSearchPatients" v-model="searchOpen" :close-on-content-click="false" location="bottom end" :offset="8">
+          <template #activator="{ props: menu }">
+            <VBtn v-bind="menu" icon variant="outlined" class="ucms-round" :aria-label="t('nav.searchPlaceholder')" data-testid="global-search-open">
+              <VIcon icon="mdi-magnify" />
+            </VBtn>
+          </template>
+          <VCard class="pa-3" :width="lgAndUp ? 420 : 300">
+            <VTextField
+              v-model="search"
+              type="search"
+              density="comfortable"
+              hide-details
+              single-line
+              autofocus
+              prepend-inner-icon="mdi-magnify"
+              enterkeyhint="search"
+              :placeholder="t('nav.searchPlaceholder')"
+              :aria-label="t('nav.searchPlaceholder')"
+              data-testid="global-search"
+              @keydown.enter="searchPatients"
+            />
+          </VCard>
+        </VMenu>
+        <VMenu location="bottom end" :offset="8">
+          <template #activator="{ props: menu }">
+            <VBtn v-bind="menu" icon variant="outlined" class="ucms-round" :aria-label="t('notifications.title')">
+              <VBadge :content="notifications?.length ?? 0" :model-value="(notifications?.length ?? 0) > 0" color="error">
+                <VIcon icon="mdi-bell-outline" />
+              </VBadge>
+            </VBtn>
+          </template>
+          <VList width="360" density="compact">
+            <VListItem v-if="!notifications?.length" :title="t('notifications.empty')" />
+            <VListItem v-for="n in notifications ?? []" :key="n.id" :title="n.title" :subtitle="n.body ?? undefined" lines="three" @click="markRead(n.id)" />
+          </VList>
+        </VMenu>
+        <ThemeToggle />
+        <VMenu location="bottom end" :offset="8">
+          <template #activator="{ props: menu }">
+            <button v-bind="menu" type="button" class="ucms-avatar" :aria-label="t('nav.accountMenu', { name: auth.me.value?.displayName ?? '' })" data-testid="account-menu">
+              <template v-if="initials">{{ initials }}</template>
+              <VIcon v-else icon="mdi-account" aria-hidden="true" />
+            </button>
+          </template>
+          <VList density="comfortable" nav>
+            <VListItem :title="auth.me.value?.displayName" :subtitle="auth.me.value?.email" class="ucms-menu-head" />
+            <VDivider class="my-1" />
+            <VListItem to="/account" prepend-icon="mdi-account-cog-outline" :title="t('nav.account')" />
+            <VListSubheader>{{ t('nav.language') }}</VListSubheader>
+            <VListItem v-for="l in locales" :key="typeof l === 'string' ? l : l.code" :prepend-icon="locale === (typeof l === 'string' ? l : l.code) ? 'mdi-check' : 'mdi-blank'" :title="typeof l === 'string' ? l : l.name" :active="locale === (typeof l === 'string' ? l : l.code)" @click="setLocale(typeof l === 'string' ? l : l.code)" />
+            <VDivider class="my-1" />
+            <VListItem prepend-icon="mdi-logout" :title="t('auth.signOut')" @click="auth.logout()" />
+          </VList>
+        </VMenu>
+      </div>
+    </div>
+  </header>
 
   <VMain>
     <VContainer fluid class="pa-4 pa-sm-6">

@@ -1,41 +1,43 @@
 import type { ThemeDefinition } from 'vuetify';
 
 /**
- * UCMS theme tokens (ADR-002 §6). The look is the "Sky" direction chosen by the PO (8 Nov 2026,
- * option D of the redesign mockups): light-blue page, a pale-blue sidebar panel, white cards, a
- * blue brand colour, DM Sans. It replaces the Conca-style indigo look of 4 Nov 2026. Values are
- * our own; nothing of a third-party template is copied.
+ * UCMS theme tokens (ADR-002 §6). The look is the "Bento" direction chosen by the PO (14 Nov 2026,
+ * option E of the second set of redesign mockups): a cool grey page, white tiles with big rounded
+ * corners, a deep navy brand colour, one sunflower highlight, mint and coral tints, Manrope. It
+ * replaces the light-blue "Sky" look of 8 Nov 2026. Values are our own; nothing of a third-party
+ * template is copied.
  *
  * The 12 clinical tokens below are semantics, not brand or status colours: screens reference
  * them by name and they must not depend on the component library (ADR-002 §5). Only the
- * patient band follows the brand (a blue tint); the others keep their meaning.
+ * patient band follows the brand (navy); the others keep their meaning.
  *
  * test/theme-contrast.spec.ts asserts WCAG AA (4.5:1) for: the brand and status colours as
- * text on cards, the page and their own tonal fill (Vuetify's 12 % tint); brand colour on the
- * patient band; every clinical token as text on a card; allergy and alert tokens on their own
- * warning surface. A palette change cannot silently drop below that.
+ * text on cards, the page and their own tonal fill (Vuetify's 12 % tint); white text on the
+ * patient band and on the highlight's ink; every clinical token as text on a card; allergy and
+ * alert tokens on their own warning surface. A palette change cannot silently drop below that.
  */
 const clinical = {
   // Clinical semantics — not status colours. See UCMS Theme Spec.
-  'clinical-allergy': '#B3261E',
-  'clinical-allergy-surface': '#FDE8E6',
-  'clinical-alert': '#8A4B00',
-  'clinical-alert-surface': '#FFF1CF',
+  'clinical-allergy': '#B42318',
+  'clinical-allergy-surface': '#FFE1D9',
+  'clinical-alert': '#7A4500',
+  'clinical-alert-surface': '#FFE7A3',
   'clinical-vital-normal': '#2E7D32',
   'clinical-vital-abnormal': '#C23C10',
   'clinical-draft': '#5B6B80',
   'clinical-signed': '#1B5E20',
   'clinical-amended': '#5E35B1',
-  'clinical-patient-band': '#DCEBFD',
+  // The identity tile of the patient screen: navy, white text.
+  'clinical-patient-band': '#0F1F3D',
   'clinical-queue-waiting': '#0277BD',
-  // Teal on purpose: "in service" must not read as the (blue) brand colour.
+  // Teal on purpose: "in service" must not read as the (navy) brand colour.
   'clinical-queue-inservice': '#11726A',
 };
 
 // On the dark surface the light values above would be unreadable as text (the allergy red
 // reaches only about 2.3:1). Same meanings, lighter values; the surfaces get dark tints.
 const clinicalDark = {
-  'clinical-allergy': '#FF7B72',
+  'clinical-allergy': '#FF8A80',
   'clinical-allergy-surface': '#3A1A18',
   'clinical-alert': '#FFB74D',
   'clinical-alert-surface': '#3A2A10',
@@ -44,31 +46,31 @@ const clinicalDark = {
   'clinical-draft': '#A9B7CA',
   'clinical-signed': '#81C784',
   'clinical-amended': '#B39DDB',
-  'clinical-patient-band': '#172A47',
+  'clinical-patient-band': '#1B2D52',
   'clinical-queue-waiting': '#4FC3F7',
   'clinical-queue-inservice': '#4DB6AC',
 };
 
-// Tinted cards on the Home dashboard: `tone-<name>` is the ink (icon, figures), `tone-<name>-surface`
-// the card tint. Blue, cyan, green and violet carry ordinary counts and money; amber and red are
+// Tinted tiles on the Home dashboard: `tone-<name>` is the ink (icon, figures), `tone-<name>-surface`
+// the tile tint. Blue, cyan, green and violet carry ordinary counts and money; amber and red are
 // reserved for "needs attention" and "problem". Ink on its tint is asserted in test/theme-contrast.spec.ts.
 const tonesLight = {
-  'tone-blue': '#134C98',
-  'tone-blue-surface': '#DCEBFD',
-  'tone-cyan': '#0B5560',
-  'tone-cyan-surface': '#D8F3F7',
-  'tone-green': '#0A5E32',
-  'tone-green-surface': '#DDF5EA',
-  'tone-violet': '#3232A0',
-  'tone-violet-surface': '#E3E8FF',
-  'tone-amber': '#774000',
-  'tone-amber-surface': '#FFF1CF',
-  'tone-red': '#8F1D14',
-  'tone-red-surface': '#FDE8E6',
+  'tone-blue': '#17306B',
+  'tone-blue-surface': '#DCE6FF',
+  'tone-cyan': '#0B4F5A',
+  'tone-cyan-surface': '#D3F0F2',
+  'tone-green': '#0C4A33',
+  'tone-green-surface': '#BFEBD7',
+  'tone-violet': '#372A84',
+  'tone-violet-surface': '#E6E0FF',
+  'tone-amber': '#5A3F00',
+  'tone-amber-surface': '#FFE7A3',
+  'tone-red': '#7A140D',
+  'tone-red-surface': '#FFE1D9',
 };
 const tonesDark = {
-  'tone-blue': '#8DB8F5',
-  'tone-blue-surface': '#16233A',
+  'tone-blue': '#A9C4FF',
+  'tone-blue-surface': '#16233F',
   'tone-cyan': '#6FD3E0',
   'tone-cyan-surface': '#13292E',
   'tone-green': '#7FD6A5',
@@ -84,27 +86,30 @@ const tonesDark = {
 export const ucmsLight: ThemeDefinition = {
   dark: false,
   colors: {
-    // Deep enough to carry white text and to stay readable as text on the light-blue page and on its own tint.
-    primary: '#1759B8',
+    // Navy carries white text and stays readable as text on the grey page and on its own tint.
+    primary: '#0F1F3D',
     'on-primary': '#FFFFFF',
-    secondary: '#3D5C80',
-    success: '#0B6B3A',
+    secondary: '#3A4D75',
+    success: '#0A6136',
     info: '#0B5FA5',
     warning: '#8F4C00',
-    error: '#A8211B',
-    background: '#E8F3FF',
+    error: '#A8201A',
+    background: '#F1F3F8',
     surface: '#FFFFFF',
-    'surface-light': '#F1F7FE',
-    'on-surface': '#0F2A47',
-    // The navigation panel (floats on the page, layouts/default.vue).
-    sidebar: '#D4E8FC',
+    'surface-light': '#F6F8FC',
+    'on-surface': '#0F1F3D',
+    // The one bright accent (sunflower): the current day, one tile, the avatar, the logo mark. Navy ink on it.
+    highlight: '#FFD34E',
+    'on-highlight': '#0F1F3D',
+    // The navigation drawer on narrow screens.
+    sidebar: '#FFFFFF',
     ...clinical,
     ...tonesLight,
   },
   variables: {
-    'border-color': '#1759B8',
-    'border-opacity': 0.16,
-    'high-emphasis-opacity': 0.9,
+    'border-color': '#0F1F3D',
+    'border-opacity': 0.12,
+    'high-emphasis-opacity': 0.92,
     'medium-emphasis-opacity': 0.68,
   },
 };
@@ -112,18 +117,21 @@ export const ucmsLight: ThemeDefinition = {
 export const ucmsDark: ThemeDefinition = {
   dark: true,
   colors: {
-    primary: '#7DB3F5',
-    'on-primary': '#07213F',
-    secondary: '#A9BCD6',
+    // In the dark the highlight becomes the brand colour: navy would vanish on the navy page.
+    primary: '#FFD34E',
+    'on-primary': '#0F1F3D',
+    secondary: '#B7C3DD',
     success: '#4CC884',
-    info: '#6CC4F5',
+    info: '#8DB4FF',
     warning: '#FFB74D',
-    error: '#F2A3A0',
-    background: '#0B1524',
-    surface: '#122036',
-    'surface-light': '#1A2B45',
-    'on-surface': '#E8F0FB',
-    sidebar: '#0F1B2E',
+    error: '#FF9B93',
+    background: '#0A1226',
+    surface: '#121D38',
+    'surface-light': '#1A2748',
+    'on-surface': '#EEF2FA',
+    highlight: '#FFD34E',
+    'on-highlight': '#0F1F3D',
+    sidebar: '#121D38',
     ...clinicalDark,
     ...tonesDark,
   },

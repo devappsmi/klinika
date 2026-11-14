@@ -198,7 +198,7 @@ async function openHistory() {
       </VCol>
 
       <VCol cols="12" md="6">
-        <VCard class="position-sticky" style="top: 88px">
+        <VCard class="position-sticky" style="top: calc(var(--ucms-bar-h) + 16px)">
           <VCardTitle>{{ t('documents.preview.title') }}</VCardTitle>
           <VCardSubtitle class="text-wrap">{{ t('documents.preview.subtitle') }}</VCardSubtitle>
           <VCardText>

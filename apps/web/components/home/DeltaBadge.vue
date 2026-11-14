@@ -7,7 +7,7 @@ import { deltaParts } from '~/utils/home-metrics';
  * carry the direction, and a full sentence names the periods compared, for screen readers and as a
  * tooltip. The sign and the percent format come from Intl, so they follow the locale.
  */
-const props = withDefaults(defineProps<{ pct: number; days: number; goodWhen?: 'up' | 'down' }>(), { goodWhen: 'up' });
+const props = withDefaults(defineProps<{ pct: number; days: number; goodWhen?: 'up' | 'down'; solid?: boolean }>(), { goodWhen: 'up', solid: false });
 const { t } = useI18n();
 const { bundle } = useLocalization();
 
@@ -19,7 +19,7 @@ const label = computed(() => t(`dashboard.delta.${parts.value.direction}`, { pct
 </script>
 
 <template>
-  <span class="delta" :class="`delta--${parts.tone}`" :title="label" data-testid="home-delta">
+  <span class="delta" :class="[`delta--${parts.tone}`, { 'delta--solid': solid }]" :title="label" data-testid="home-delta">
     <VIcon v-if="parts.direction !== 'flat'" :icon="parts.direction === 'up' ? 'mdi-arrow-top-right' : 'mdi-arrow-bottom-right'" size="14" aria-hidden="true" />
     <span aria-hidden="true">{{ text }}</span>
     <span class="delta__sr">{{ label }}</span>
@@ -32,10 +32,10 @@ const label = computed(() => t(`dashboard.delta.${parts.value.direction}`, { pct
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 999px;
   font-size: 0.8rem;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.4;
   white-space: nowrap;
   background: rgba(var(--c), 0.12);
@@ -46,6 +46,12 @@ const label = computed(() => t(`dashboard.delta.${parts.value.direction}`, { pct
 }
 .delta--bad {
   --c: var(--v-theme-error);
+}
+.delta--solid {
+  /* On the navy tile: the highlight with its navy ink; the arrow and the sign carry the direction. */
+  background: rgb(var(--v-theme-highlight));
+  color: rgb(var(--v-theme-on-highlight));
+  font-weight: 800;
 }
 .delta__sr {
   position: absolute;

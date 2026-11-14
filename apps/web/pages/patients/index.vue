@@ -13,6 +13,13 @@ const rows = ref<PatientSummary[]>([]);
 const loading = ref(false);
 const searched = ref(false);
 const register = ref(false);
+// Home's "New patient" shortcut arrives as /patients?new=1: open the dialog and drop the parameter at once, so that
+// a later close of the dialog has no navigation of its own that could cancel the one to the new chart after saving.
+onMounted(() => {
+  if (route.query.new !== '1') return;
+  if (auth.can('patients.write')) register.value = true;
+  void navigateTo({ query: { ...route.query, new: undefined } }, { replace: true });
+});
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 

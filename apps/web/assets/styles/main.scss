@@ -5,10 +5,9 @@ html {
 }
 
 :root {
-  // DM Sans is bundled (@fontsource-variable/dm-sans), so a clinic network never needs a font CDN.
-  // It covers Latin and Latin Extended only: Inter (also bundled; the browser fetches only the
-  // subsets a character needs) supplies Cyrillic, Greek and Vietnamese until a language needs more.
-  --v-font-body: 'DM Sans Variable', 'DM Sans', 'Inter Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
+  // Manrope is bundled (@fontsource-variable/manrope), so a clinic network never needs a font CDN.
+  // Its subsets cover Latin, Latin Extended, Cyrillic, Greek and Vietnamese.
+  --v-font-body: 'Manrope Variable', 'Manrope', 'Segoe UI', Roboto, system-ui, sans-serif;
   --v-font-heading: var(--v-font-body);
 }
 
@@ -80,24 +79,29 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
   color: rgb(var(--v-theme-primary));
 }
 
-// ---- surfaces: light-blue page, white cards with a soft blue edge ("Sky", 8 Nov 2026) ----------
+// ---- surfaces: a grey page, flat white tiles with a hairline edge ("Bento", 14 Nov 2026) --------
 // Tokens live on the theme class so dialogs, which Vuetify renders outside the app root, still
 // get the right values.
 .v-theme--light {
-  --ucms-card-shadow: 0 1px 2px rgba(23, 89, 184, 0.08);
-  --ucms-pop-shadow: 0 1px 3px rgba(23, 89, 184, 0.18);
+  --ucms-card-shadow: none;
+  --ucms-pop-shadow: 0 6px 18px rgba(15, 31, 61, 0.14);
 }
 .v-theme--dark {
   --ucms-card-shadow: none;
-  --ucms-pop-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --ucms-pop-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
 
 .v-application .v-card.v-card--variant-elevated:not([class*='elevation-']) {
   box-shadow: var(--ucms-card-shadow);
 }
 .v-card-title {
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+// Headings on the screens are bold navy, like the tile titles of the mockup.
+h1,
+h2 {
+  letter-spacing: -0.02em;
 }
 
 // Segmented controls (VBtnToggle) are one pill: the buttons inside are square-edged, the first and
@@ -116,6 +120,14 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
     border-end-end-radius: 999px !important;
   }
 }
+// Buttons: bolder labels, as in the mockup.
+.v-btn {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.v-btn.v-btn--variant-outlined:not(.ucms-round) {
+  border-width: 2px;
+}
 
 // ---- fields: a pale fill that turns white on focus; the focus cue is Vuetify's thicker, ------
 // brand-coloured border (a box-shadow glow would run through the floating label's gap).
@@ -132,33 +144,151 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
   margin-bottom: 16px;
 }
 
-// ---- navigation: a pale-blue panel that floats on the page; the current page is a white pill --
-// On wide screens the drawer itself is transparent and only reserves the width (panel + a 20 px
-// margin all round); on narrow screens it is an ordinary full-height drawer with the same panel.
+// ---- the top bar: a white pill that floats on the grey page, sticky ----------------------------
+:root {
+  // Height of the sticky bar on one row (16 px above, 66 px bar, 12 px below): sticky side cards sit under it.
+  --ucms-bar-h: 94px;
+}
+.ucms-bar-wrap {
+  position: sticky;
+  top: 0;
+  // Under the navigation drawer and its scrim (Vuetify layers start at 1004), over the page.
+  z-index: 1000;
+  padding: 12px 16px 8px;
+  background: rgb(var(--v-theme-background));
+  @media (min-width: 600px) {
+    padding: 16px 24px 12px;
+  }
+}
+.ucms-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 32px;
+  background: rgb(var(--v-theme-surface));
+}
+.ucms-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 8px;
+  border-radius: 999px;
+  color: inherit;
+  text-decoration: none;
+  &:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-primary));
+    outline-offset: 2px;
+  }
+}
+.ucms-brand__name {
+  font-size: 1.27rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  // On a phone the mark alone is the brand: the actions then fit the first row.
+  @media (max-width: 479px) {
+    display: none;
+  }
+}
+.ucms-bar__nav {
+  display: flex;
+  flex: 1 1 400px;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.ucms-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  font: inherit;
+  font-size: 0.93rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  &:hover {
+    background: rgba(var(--v-theme-on-surface), 0.07);
+  }
+  &:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-primary));
+    outline-offset: 2px;
+  }
+}
+// The current section: navy with white text (sunflower with navy text in the dark theme).
+.ucms-pill--active,
+.ucms-pill--active:hover {
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+.ucms-bar__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.ucms-round.v-btn {
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.2);
+}
+// Vuetify's own focus effect (a faint overlay) is too weak on the bar's round buttons: draw the ring.
+.ucms-bar .v-btn:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
+}
+.ucms-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--v-theme-highlight));
+  color: rgb(var(--v-theme-on-highlight));
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid rgb(var(--v-theme-primary));
+    outline-offset: 2px;
+  }
+}
+.ucms-menu-list,
+.v-list.ucms-menu-list {
+  min-width: 260px;
+  border-radius: 20px;
+}
+.v-list-item.ucms-menu-head {
+  pointer-events: none;
+  .v-list-item-title {
+    font-weight: 800;
+  }
+}
+// A menu is a tile too: big corners, a hairline edge.
+.v-overlay__content > .v-list {
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 20px;
+  box-shadow: var(--ucms-pop-shadow);
+}
+
+// ---- navigation drawer (narrow screens): the same sections, the current page is a navy pill -----
 .ucms-nav.v-navigation-drawer {
   border: 0;
   background: rgb(var(--v-theme-sidebar));
-  &.ucms-nav--floating {
-    background: transparent;
-    box-shadow: none;
-  }
   .v-list {
     background: transparent;
   }
-}
-.ucms-nav__panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-}
-.ucms-nav--floating .ucms-nav__panel {
-  min-height: calc(100% - 40px);
-  margin: 20px;
-  border-radius: 28px;
-  background: rgb(var(--v-theme-sidebar));
-  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-primary), 0.16);
-}
-.ucms-nav {
   .v-list-item {
     min-height: 46px;
     margin-bottom: 4px;
@@ -170,66 +300,71 @@ $legacy-skip: ':not(h1):not(h2):not(h3):not(h4):not(h5):not(h6):not(.v-card-titl
     }
   }
   .v-list-item--active {
-    background: rgb(var(--v-theme-surface));
-    color: rgb(var(--v-theme-primary));
-    box-shadow: var(--ucms-pop-shadow);
+    background: rgb(var(--v-theme-primary));
+    color: rgb(var(--v-theme-on-primary));
     .v-list-item__overlay,
     .v-list-item__underlay {
       opacity: 0;
     }
     .v-list-item-title {
-      font-weight: 600;
+      font-weight: 700;
     }
   }
   .v-list-item-title {
     font-size: 0.95rem;
   }
-  // Tighter icon gap in the full sidebar only: in the rail the title is hidden by clipping,
-  // and a narrower gap would let its first letters show beside the icon.
-  &:not(.v-navigation-drawer--rail) .v-list-item__spacer {
+  .v-list-item__spacer {
     width: 14px;
   }
   .v-list-subheader {
     min-height: 34px;
     padding-top: 12px;
     font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 }
+// The same navy pill for the current page inside the bar's menus.
+.ucms-menu-list .v-list-item--active {
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+  .v-list-item__overlay,
+  .v-list-item__underlay {
+    opacity: 0;
+  }
+}
 
-// ---- top bar: on the page colour, a white pill for the patient search ----------------------
+// ---- the platform console's own top bar -----------------------------------------------------
 .ucms-topbar.v-app-bar {
   box-shadow: none !important;
-}
-.ucms-topbar--page.v-app-bar {
-  background: rgb(var(--v-theme-background)) !important;
-}
-.ucms-topbar:not(.ucms-topbar--page).v-app-bar {
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
 }
-.ucms-topsearch {
-  flex: 1 1 160px;
-  min-width: 0;
-  max-width: 460px;
-  .v-field {
-    border-radius: 999px;
-    background: rgb(var(--v-theme-surface));
+
+// ---- the patient band outside the patient screens (the invoice header): navy tile, light text -----
+.patient-band {
+  color: #fff;
+  .text-medium-emphasis {
+    color: rgba(255, 255, 255, 0.8) !important;
+  }
+  a:not(.v-btn):not(.v-chip) {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
 // ---- pill tabs (patient band) --------------------------------------------------------------
 .v-tabs.ucms-pill-tabs {
   height: auto;
-  padding-block: 4px 12px;
+  padding-block: 4px 4px;
   .v-tab {
     min-height: 44px;
     margin-inline-end: 8px;
     border-radius: 999px;
-    border: 1.5px solid rgba(var(--v-theme-primary), 0.35);
+    border: 1.5px solid rgba(var(--v-theme-on-surface), 0.3);
     color: rgb(var(--v-theme-on-surface));
-    font-weight: 600;
+    font-weight: 800;
     letter-spacing: 0;
     opacity: 1;
     text-transform: none;
