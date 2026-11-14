@@ -153,6 +153,8 @@ flowchart TD
     G4 --> H[Klinik aktif]
 ```
 
+> **Server satu klinik (`TENANCY=single`, bawaan server development sejak 14 Nov 2026).** Diagram di atas berlaku untuk `TENANCY=multi`. Pada mode satu klinik prosesnya lebih pendek: **pengunjung pertama** yang membuka aplikasi dibawa ke halaman *Set up your clinic* (form yang sama: nama klinik, negara, zona waktu, admin, ToS/DPA), klinik dibuat **tanpa tinjauan penyalahgunaan** (tidak ada staf platform yang bisa menyetujui), admin masuk otomatis, lalu setup wizard 1–4 seperti biasa (tanpa baris Clinic ID). Halaman pertama ini **tanpa kunci**: sebelum klinik ada, siapa pun yang membuka server lebih dulu menjadi admin. Dua orang yang membuka bersamaan tidak membuat dua klinik (yang kedua mendapat 409 `SETUP_COMPLETE`). Setelah klinik ada, pendaftaran **tertutup** (409), login tidak meminta Clinic ID, dan konsol platform (§14) tidak ada (404).
+
 Aturan penting:
 - **Satu e-mail = satu klinik per 24 jam**; pendaftaran yang belum dikonfirmasi dihapus otomatis setelah batas waktunya.
 - **Versi ToS/DPA tercatat** (hash, waktu, siapa). Bila versi baru berlaku, pekerjaan **administratif** berhenti sampai diterima ulang, sedangkan pekerjaan **klinis tidak pernah diblokir**.
@@ -430,6 +432,8 @@ Aturan penting:
 ---
 
 ## 14. Proses platform (Syntechmi)
+
+> Hanya pada `TENANCY=multi`. Pada server satu klinik seluruh konsol platform (`/v1/platform/*`, `/platform/*`) menjawab 404 dan halamannya dialihkan ke login.
 
 | Proses | Menu | Isi |
 |---|---|---|

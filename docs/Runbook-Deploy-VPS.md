@@ -94,7 +94,9 @@ Buka `http://<IP>:8080` di browser.
 
 Ruang disk: image ±1,5 GB + cache build beberapa GB. Bila disk mulai penuh setelah beberapa kali update: `sudo docker builder prune -f` (menghapus cache build saja; image `:previous` untuk rollback tetap ada).
 
-## 5. Admin platform pertama (sekali)
+## 5. Admin platform pertama (sekali) — hanya bila `TENANCY=multi`
+
+> Dengan `TENANCY=single` (bawaan `.env.example` sejak 14 Nov 2026) **tidak ada konsol platform**: lewati langkah ini dan lanjut ke langkah 6.
 
 ```bash
 cd /opt/ucms/deploy/vps
@@ -106,6 +108,8 @@ sudo bash -c '. ./lib.sh; load_env; curl -s -X POST "http://127.0.0.1:8080/v1/pl
 Jawabannya berisi **sandi sementara**. Masuk di `http://<IP>:8080/platform/login` → ganti sandi → daftarkan authenticator.
 
 ## 6. Klinik pertama
+
+**Server satu klinik (`TENANCY=single`, bawaan):** buka `http://<IP>:8080` — semua halaman mengarah ke *Set up your clinic*. Isi nama klinik, data admin dan **sandi**, setujui syarat, klik *Set up clinic*. Anda langsung masuk sebagai admin → wizard setup klinik. Setelah itu halaman ini **tertutup** (sign-up menjawab 409), login tidak meminta Clinic ID, dan konsol platform tidak ada. **Halaman pertama ini tanpa kunci**: sebelum klinik dibuat, siapa pun yang membuka server lebih dulu menjadi admin. Isi `UCMS_ALLOW_FROM` di `.env` dengan IP Anda, atau buat klinik segera setelah server menyala. Bagian di bawah ini untuk `TENANCY=multi`.
 
 Selama pengembangan, **konfirmasi e-mail dilewati** (`SIGNUP_EMAIL_VERIFICATION=off`, sudah tertulis di `.env` dari `init.sh`):
 
@@ -191,6 +195,17 @@ sudo bash deploy.sh --no-build
 
 Saat `off`, login hanya memakai sandi (juga untuk staf platform); layar MFA disembunyikan. Rahasia authenticator yang sudah tersimpan tidak dihapus: `MFA=on` meminta kode lagi.
 
+Versi **20261114** menambah `TENANCY` (satu klinik per server). Bawaan aplikasi `multi` (perilaku lama); untuk server development ini isi `single`:
+
+```bash
+cd /opt/ucms/deploy/vps
+grep -q '^TENANCY=' .env || echo 'TENANCY=single' | sudo tee -a .env
+grep '^TENANCY=' .env                              # TENANCY=single
+sudo bash deploy.sh --no-build
+```
+
+Server yang **sudah berisi beberapa klinik** (mis. klinik uji dari sebelumnya) tetap jalan, tetapi login masih meminta Clinic ID untuk membedakannya, dan API menulis peringatan saat start. Untuk server satu klinik yang bersih, **reset database** (data uji akan hilang): `sudo docker compose down -v` lalu `sudo bash deploy.sh`, kemudian buat klinik lewat halaman *Set up your clinic*. Saat `TENANCY=multi` kembali, semuanya seperti semula.
+
 ## 9. Bila ada masalah
 
 | Gejala | Penyebab & langkah |
@@ -207,6 +222,7 @@ Saat `off`, login hanya memakai sandi (juga untuk staf platform); layar MFA dise
 - **HTTP tanpa enkripsi**: hanya untuk uji, **jangan dipakai untuk data pasien sungguhan**.
 - Ekspor data penuh mati (`DATA_EXPORT=off`); teks ToS/DPA masih draf (`LEGAL_ALLOW_DRAFT=on`).
 - **Verifikasi dua langkah mati** (`MFA=off`): login cukup sandi. Set `MFA=on` sebelum klinik sungguhan memakai server.
+- **Server satu klinik, halaman pertama tanpa kunci** (`TENANCY=single`): selama klinik belum dibuat, pengunjung pertama menjadi admin. Batasi dengan `UCMS_ALLOW_FROM` atau buat kliniknya segera.
 - Pendaftaran klinik **tanpa konfirmasi e-mail** (`SIGNUP_EMAIL_VERIFICATION=off`): siapa pun yang membuka `/signup` bisa membuat klinik dengan e-mail apa saja. Bila bisa, batasi siapa yang boleh membuka server: isi `UCMS_ALLOW_FROM` di `.env` dengan IP kantor/rumah Anda (dipisah spasi), lalu `sudo bash deploy.sh --no-build`. Log API menampilkan peringatan setiap kali start selama flag ini `off`. Sebelum klinik sungguhan memakai server: pasang SMTP, set `SIGNUP_EMAIL_VERIFICATION=on`, `sudo bash deploy.sh --no-build`.
 - Deploy membuat aplikasi restart beberapa detik; backup harian (RPO ≤ 24 jam), belum PITR.
 - Nanti pindah ke **domain lewat Traefik**: `deploy/vps/README.md` bagian *Setup (2)* — sebelum data pasien sungguhan, jalur Traefik → VPS lewat jaringan privat/WireGuard, dan sandi masa uji diganti.

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /**
- * Public self sign-up (tickets hph, hpj, hpn). Creates nothing tenant-shaped: the clinic
+ * Public self sign-up (tickets hph, hpj, hpn) — and, on a single-clinic server (TENANCY=single), the
+ * first-run set-up of its one clinic (same form, other words; closed once the clinic exists, see
+ * utils/tenancy.ts). Creates nothing tenant-shaped: the clinic
  * exists only after the e-mail is confirmed with the same password — unless the server runs
  * without e-mail confirmation (SIGNUP_EMAIL_VERIFICATION=off, development): then the answer is
  * already "provisioned" (signed in) or "held for review".
@@ -9,7 +11,9 @@ import type { ApiError } from '~/composables/useApi';
 
 definePageMeta({ layout: 'auth', wide: true });
 const { t, locale } = useI18n();
-useHead({ title: t('signup.title') });
+const tenancy = useTenancy();
+const single = tenancy.single;
+useHead({ title: single.value ? t('signup.firstRun.title') : t('signup.title') });
 
 interface CurrentDoc { id: string; kind: 'tos' | 'dpa'; version: string; isDraft: boolean; title: string; locale: string }
 interface SignupConfig { enabled: boolean; minPasswordLength: number; resendCooldownSeconds: number; emailVerification: boolean }
@@ -95,6 +99,7 @@ async function submit() {
         return;
       }
       await auth.refresh();
+      await tenancy.refresh(); // the clinic exists now: the first-run page closes
       await navigateTo(auth.setupRedirect() ?? '/setup');
       return;
     }
@@ -134,6 +139,12 @@ async function submit() {
       case 'SIGNUP_RETRY':
         error.value = t('signup.errors.retry');
         break;
+      case 'SETUP_COMPLETE':
+        // Someone else set the clinic up first (or this page was left open): it is a sign-in server now.
+        error.value = t('signup.errors.setupComplete');
+        await tenancy.refresh();
+        await navigateTo('/auth/login');
+        break;
       case 'RATE_LIMITED':
         error.value = t('auth.errors.rateLimited');
         break;
@@ -151,8 +162,8 @@ async function submit() {
 
 <template>
   <VCard>
-    <VCardTitle class="text-h6 pt-5 px-6">{{ t('signup.title') }}</VCardTitle>
-    <VCardSubtitle class="px-6 text-wrap">{{ t(confirmsEmail ? 'signup.subtitle' : 'signup.subtitleNoEmail') }}</VCardSubtitle>
+    <VCardTitle class="text-title-large pt-5 px-6">{{ t(single ? 'signup.firstRun.title' : 'signup.title') }}</VCardTitle>
+    <VCardSubtitle class="px-6 text-wrap">{{ t(single ? 'signup.firstRun.subtitle' : confirmsEmail ? 'signup.subtitle' : 'signup.subtitleNoEmail') }}</VCardSubtitle>
     <VCardText v-if="held" class="px-6 text-center" data-testid="signup-held">
       <VIcon icon="mdi-account-clock-outline" color="info" size="48" class="mb-3" />
       <div class="text-h6 mb-2">{{ t('signup.heldTitle') }}</div>
@@ -195,8 +206,8 @@ async function submit() {
           </VCardText>
         </VCard>
 
-        <VBtn type="submit" color="primary" block size="large" class="mt-5" :loading="busy" :disabled="!canSubmit || config?.enabled === false">{{ t('signup.submit') }}</VBtn>
-        <div class="text-center mt-4 text-body-2">
+        <VBtn type="submit" color="primary" block size="large" class="mt-5" :loading="busy" :disabled="!canSubmit || config?.enabled === false">{{ t(single ? 'signup.firstRun.submit' : 'signup.submit') }}</VBtn>
+        <div v-if="!single" class="text-center mt-4 text-body-2">
           {{ t('signup.haveAccount') }} <NuxtLink class="ucms-link" to="/auth/login">{{ t('auth.signIn') }}</NuxtLink>
         </div>
       </VForm>

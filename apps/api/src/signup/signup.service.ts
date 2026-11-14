@@ -5,7 +5,7 @@ import { PlatformAuditService } from '../audit/platform-audit.service.js';
 import { randomToken, sha256Hex } from '../auth/crypto.js';
 import { PasswordService, type PasswordPolicy } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
-import { getEnv, mfaEnabled, tunable } from '../config/env.js';
+import { getEnv, mfaEnabled, tunable, singleTenant } from '../config/env.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { isUniqueViolation } from '../db/pg-errors.js';
 import { disposableEmailDomain, signupRequest, type SignupRequestRow } from '../db/schema.js';
@@ -125,7 +125,8 @@ export class SignupService implements OnModuleInit {
     @Inject(ProvisioningService) private readonly provisioning: ProvisioningService,
   ) {}
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
+    if (singleTenant()) await this.logSingleTenantState();
     if (!mfaEnabled()) {
       this.log.warn(
         { event: 'auth.mfa_off' },
@@ -140,9 +141,43 @@ export class SignupService implements OnModuleInit {
     }
   }
 
-  publicConfig() {
+  /** TENANCY=single: say at start-up what the server is waiting for, and warn when it holds more than one clinic. */
+  private async logSingleTenantState(): Promise<void> {
+    try {
+      const n = await this.db.countOrganizations();
+      if (n === 0) {
+        this.log.warn(
+          { event: 'tenancy.single_first_run' },
+          'TENANCY=single: no clinic yet. The first person to open this server sets it up (the sign-up form, no key) and becomes its Clinic Administrator — do not expose the server to the internet before that is done.',
+        );
+      } else if (n > 1) {
+        this.log.warn({ event: 'tenancy.single_many', clinics: n }, `TENANCY=single, but this server holds ${n} clinics. Sign-in needs the Clinic ID until only one is left (reset the database for a clean single-clinic server).`);
+      }
+    } catch (e) {
+      this.log.warn({ event: 'tenancy.state_unknown', error: (e as Error).message }, 'Could not read the number of clinics at start-up');
+    }
+  }
+
+  /** TENANCY=single: the clinic exists already, so there is nothing left to set up. */
+  private async assertSetupOpen(): Promise<void> {
+    if (singleTenant() && (await this.db.countOrganizations()) > 0) throw new ConflictException({ code: 'SETUP_COMPLETE', message: 'This server already has its clinic. Sign in instead.' });
+  }
+
+  /**
+   * What the sign-up (or, on a single-clinic server, the first-run set-up) page needs before anyone is
+   * signed in. `needsSetup` is only ever true with TENANCY=single and no clinic yet; `enabled` is whether the
+   * form can be used now.
+   */
+  async publicConfig() {
     const s = signupSettings();
-    return { enabled: getEnv().SIGNUP_ENABLED === 'on', minPasswordLength: SIGNUP_PASSWORD_POLICY.minPasswordLength, resendCooldownSeconds: s.resendCooldownSeconds, emailVerification: emailVerificationRequired() };
+    const single = singleTenant();
+    const clinics = single ? await this.db.countOrganizations() : 0;
+    const needsSetup = single && clinics === 0;
+    const open = getEnv().SIGNUP_ENABLED === 'on' && (!single || needsSetup);
+    // Whether sign-in asks for a Clinic ID: always on a multi-clinic server, and on a single-clinic one only
+    // while it holds several clinics anyway (a server switched over from multi), so nobody is locked out.
+    const clinicIdRequired = !single || clinics > 1;
+    return { tenancy: getEnv().TENANCY, needsSetup, clinicIdRequired, enabled: open, minPasswordLength: SIGNUP_PASSWORD_POLICY.minPasswordLength, resendCooldownSeconds: s.resendCooldownSeconds, emailVerification: emailVerificationRequired() };
   }
 
   // ---------------------------------------------------------------------------
@@ -150,6 +185,7 @@ export class SignupService implements OnModuleInit {
   // ---------------------------------------------------------------------------
 
   async signup(dto: SignupDto, meta: SignupMeta): Promise<SignupResult> {
+    await this.assertSetupOpen();
     if (getEnv().SIGNUP_ENABLED !== 'on') throw new ServiceUnavailableException({ code: 'SIGNUP_DISABLED', message: 'New registrations are paused. Please try again later.' });
     const problems = await this.passwords.validate(dto.password, SIGNUP_PASSWORD_POLICY, { email: dto.email });
     if (problems.length) throw new UnprocessableEntityException({ code: 'PASSWORD_POLICY', message: 'Password does not meet the policy', problems });
@@ -345,6 +381,7 @@ export class SignupService implements OnModuleInit {
 
   /** Always answers the same way, whether or not the address is known. */
   async resend(email: string, meta: SignupMeta): Promise<{ status: 'verification_sent'; resendAfterSeconds: number }> {
+    await this.assertSetupOpen();
     // Without e-mail confirmation there is no link to send (the answer stays the same).
     if (emailVerificationRequired()) await this.db.withPlatform(async (tx) => {
       const [open] = await tx
@@ -431,10 +468,11 @@ export class SignupService implements OnModuleInit {
    * `verified` = the e-mail link was used (recorded); otherwise the skip is recorded instead.
    */
   private async admit(tx: Tx, row: SignupRequestRow, meta: SignupMeta, verified: boolean, extraFlags: RiskFlag[] = []): Promise<{ kind: 'held' } | { kind: 'provision'; row: SignupRequestRow }> {
-    if (row.status === 'held') return { kind: 'held' };
+    // A single-clinic server has no reviewer: nothing is held there, not even a request left over from multi mode.
+    if (row.status === 'held' && !singleTenant()) return { kind: 'held' };
     const now = new Date();
     const verifiedAt = verified ? (row.emailVerifiedAt ?? now) : row.emailVerifiedAt;
-    const flags = [...extraFlags, ...(await this.riskFlags(tx, row))];
+    const flags = singleTenant() ? [] : [...extraFlags, ...(await this.riskFlags(tx, row))];
     if (flags.length) {
       await tx.update(signupRequest).set({ status: 'held', riskFlags: flags, emailVerifiedAt: verifiedAt }).where(eq(signupRequest.id, row.id));
       // Its text thanks the applicant for confirming the address: only sent once it was confirmed.
@@ -454,6 +492,9 @@ export class SignupService implements OnModuleInit {
 
   /** Abuse signals for a request, evaluated against its siblings (hpm AC-2). */
   async riskFlags(tx: Tx, row: SignupRequestRow): Promise<RiskFlag[]> {
+    // A single-clinic server has no reviewer to release a held set-up (the platform console is off), and
+    // the one clinic is the whole point of the server: nothing is held there.
+    if (singleTenant()) return [];
     const s = signupSettings();
     const flags: RiskFlag[] = [];
     const since24h = new Date(Date.now() - 24 * 3_600_000);
@@ -519,10 +560,10 @@ export class SignupService implements OnModuleInit {
               requestId: actor.requestId ?? null,
               metadata: { slug, durationMs: r.durationMs, ...(opts.review?.note ? { note: opts.review.note } : {}) },
             });
-            const loginUrl = `${getEnv().WEB_ORIGIN}/auth/login?clinic=${encodeURIComponent(slug)}`;
+            const loginUrl = singleTenant() ? `${getEnv().WEB_ORIGIN}/auth/login` : `${getEnv().WEB_ORIGIN}/auth/login?clinic=${encodeURIComponent(slug)}`;
             await this.mailer.queue(tx, {
               to: row.email,
-              template: opts.review ? 'signup_approved' : 'signup_welcome',
+              template: opts.review ? 'signup_approved' : singleTenant() ? 'signup_welcome_single' : 'signup_welcome',
               locale: row.locale,
               data: { displayName: row.displayName, clinic: row.clinicName, slug, email: row.email, loginUrl },
             });

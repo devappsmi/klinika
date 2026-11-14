@@ -5,7 +5,7 @@ import helmet from '@fastify/helmet';
 import cookie from '@fastify/cookie';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
-import { dataExportEnabled, getEnv } from './config/env.js';
+import { dataExportEnabled, getEnv, singleTenant } from './config/env.js';
 import { MAX_FILE_BYTES } from './imports/import-specs.js';
 
 export interface RegisteredRoute {
@@ -38,10 +38,23 @@ export async function createApp(): Promise<CreatedApp> {
 
   // A feature switched off answers 404 before anything else runs (sign-in, permissions,
   // validation), as if its routes did not exist. Read per request: an operator's change of
-  // DATA_EXPORT applies at the next restart; tests flip it with resetEnvCache().
+  // DATA_EXPORT or TENANCY applies at the next restart; tests flip them with resetEnvCache().
+  //
+  // Both the raw URL and the route Fastify matched are checked: the router decodes percent-escapes
+  // (/v1/%70latform/... reaches the platform routes), so the raw URL alone is not enough.
+  const under = (prefix: string, req: { url: string; routeOptions?: { url?: string } }) => {
+    const hit = (u: string) => u === prefix || u.startsWith(`${prefix}/`) || u.startsWith(`${prefix}?`);
+    return hit(req.url) || hit(req.routeOptions?.url ?? '');
+  };
   adapter.getInstance().addHook('onRequest', (req, reply, done) => {
-    if ((req.url === '/v1/data-export' || req.url.startsWith('/v1/data-export?') || req.url.startsWith('/v1/data-export/')) && !dataExportEnabled()) {
+    if (under('/v1/data-export', req) && !dataExportEnabled()) {
       void reply.code(404).send({ code: 'FEATURE_OFF', message: 'Full data export is not offered on this server' });
+      return;
+    }
+    // A single-clinic server (TENANCY=single) has no platform to run: staff, sign-up review and clinic
+    // lifecycle belong to a multi-clinic server, so the whole console answers 404 as if it did not exist.
+    if (under('/v1/platform', req) && singleTenant()) {
+      void reply.code(404).send({ code: 'FEATURE_OFF', message: 'The platform console is not offered on a single-clinic server' });
       return;
     }
     done();

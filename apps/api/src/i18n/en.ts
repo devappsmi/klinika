@@ -16,6 +16,10 @@ export const en: MessageCatalog = {
   'email.signup_welcome.subject': '{clinic} is ready on UCMS',
   'email.signup_welcome.text':
     'Hello {displayName},\n\nYour clinic has been created. Keep this for signing in:\n\n  Clinic ID: {slug}\n  E-mail: {email}\n\nSign in: {loginUrl}\n\nNext: set up two-factor authentication and finish the four setup steps.',
+  // TENANCY=single: the server is one clinic, so there is no Clinic ID to keep.
+  'email.signup_welcome_single.subject': '{clinic} is ready on UCMS',
+  'email.signup_welcome_single.text':
+    'Hello {displayName},\n\nYour clinic has been created. Keep this for signing in:\n\n  E-mail: {email}\n\nSign in: {loginUrl}\n\nNext: set up two-factor authentication and finish the four setup steps.',
   'email.signup_held.subject': 'Your UCMS registration is being reviewed',
   'email.signup_held.text':
     'Hello {displayName},\n\nThank you for confirming your e-mail. Before {clinic} is created we review some registrations by hand. You will hear from us by e-mail — usually within one business day. There is nothing else you need to do.',

@@ -2,14 +2,14 @@ import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { AuditService } from '../../audit/audit.service.js';
 import { PlatformAuditService } from '../../audit/platform-audit.service.js';
 import { TenantSeedService, type SeededAdmin } from '../../authz/tenant-seed.service.js';
-import { getEnv } from '../../config/env.js';
+import { getEnv, singleTenant } from '../../config/env.js';
 import { seedConfiguration } from '../../configuration/config-seed.js';
 import { TenantDb, type Tx } from '../../db/tenant-db.js';
 import { isUniqueViolation } from '../../db/pg-errors.js';
-import { organization, site, tenantEntitlement, type Organization, type Site } from '../../db/schema.js';
+import { organization, organizationDirectory, site, tenantEntitlement, type Organization, type Site } from '../../db/schema.js';
 import { LegalService } from '../../legal/legal.service.js';
 import { installStarterContent } from './starter-content.js';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 /** Free Core modules every tenant gets (BRD §1.3). Paid add-ons are added by entitlement later. */
 export const FREE_CORE_MODULES = ['core'] as const;
@@ -44,6 +44,9 @@ export interface ProvisionActor {
   ip?: string | null;
   requestId?: string | null;
 }
+
+/** Advisory lock taken by every provisioning on a single-clinic server: two first set-ups never both pass the check. */
+const SINGLE_TENANT_LOCK: [number, number] = [727007, 1];
 
 export class ProvisioningFault extends Error {
   override readonly name = 'ProvisioningFault';
@@ -86,6 +89,7 @@ export class ProvisioningService {
     try {
       const result = await this.db.withPlatform(
         async (tx) => {
+          if (singleTenant()) await this.assertRoomForTheOnlyClinic(tx);
           const r = await this.provisionIn(tx, organizationId, input);
           const durationMs = Math.round(performance.now() - started);
           const full = { ...r, durationMs };
@@ -109,6 +113,8 @@ export class ProvisioningService {
       this.log.log({ event: 'tenant.provisioned', organizationId, source: input.source, durationMs: result.durationMs }, 'Tenant provisioned');
       return result;
     } catch (e) {
+      // A refused second set-up on a single-clinic server is an answer, not a failed provisioning.
+      if (e instanceof ConflictException && (e.getResponse() as { code?: string }).code === 'SETUP_COMPLETE') throw e;
       const durationMs = Math.round(performance.now() - started);
       this.log.warn({ event: 'tenant.provisioning_failed', source: input.source, durationMs, error: (e as Error).message }, 'Provisioning failed and was rolled back');
       // Failure is recorded in its own transaction: the provisioning one is gone.
@@ -131,6 +137,19 @@ export class ProvisioningService {
       if (isUniqueViolation(e)) throw new ConflictException({ code: 'ORGANIZATION_SLUG_EXISTS', message: `Slug ${input.slug} is taken` });
       throw e;
     }
+  }
+
+  /**
+   * TENANCY=single: the server holds one clinic. Checked INSIDE the provisioning transaction, under an
+   * advisory lock, so two people opening the first-run page at once cannot both create a clinic: the second
+   * waits for the first to commit, then sees its row in organization_directory (no RLS, every clinic).
+   * This relies on READ COMMITTED, the default here: the count, taken after the lock is granted, sees the
+   * winner's committed row (the directory row is written by a trigger in the winner's own transaction).
+   */
+  private async assertRoomForTheOnlyClinic(tx: Tx): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(${SINGLE_TENANT_LOCK[0]}, ${SINGLE_TENANT_LOCK[1]})`);
+    const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(organizationDirectory);
+    if ((r?.n ?? 0) > 0) throw new ConflictException({ code: 'SETUP_COMPLETE', message: 'This server already has its clinic. Sign in instead.' });
   }
 
   /** The insert sequence, inside a transaction already bound to `organizationId`. */

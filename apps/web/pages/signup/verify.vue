@@ -10,6 +10,8 @@ const { t } = useI18n();
 useHead({ title: t('signup.verifyTitle') });
 const route = useRoute();
 const auth = useAuth();
+const tenancy = useTenancy();
+const single = tenancy.single; // one clinic on this server: no Clinic ID to show or keep
 const token = computed(() => (typeof route.query.token === 'string' ? route.query.token : ''));
 
 type State = 'form' | 'provisioned' | 'already' | 'held' | 'badLink';
@@ -33,6 +35,7 @@ async function submit() {
       } catch {
         /* ignore */
       }
+      await tenancy.refresh(); // the clinic exists now: the set-up page closes
       if (r.signedIn) {
         await auth.refresh();
         state.value = 'provisioned';
@@ -43,7 +46,11 @@ async function submit() {
     if (err.code === 'SIGNUP_PASSWORD_MISMATCH') error.value = t('signup.errors.passwordMismatch');
     else if (err.code === 'RATE_LIMITED') error.value = t('auth.errors.rateLimited');
     else if (err.code === 'SIGNUP_CLOSED') error.value = t('signup.errors.closed');
-    else {
+    else if (err.code === 'SETUP_COMPLETE') {
+      // Someone else confirmed first: this is a sign-in server now.
+      await tenancy.refresh();
+      await navigateTo('/auth/login');
+    } else {
       badReason.value = err.code === 'SIGNUP_TOKEN_EXPIRED' ? 'expired' : err.code === 'SIGNUP_TOKEN_LOCKED' ? 'locked' : 'invalid';
       state.value = 'badLink';
     }
@@ -83,17 +90,20 @@ async function resend() {
       <div v-else-if="state === 'provisioned'" class="text-center" data-testid="signup-provisioned">
         <VIcon icon="mdi-check-circle" color="success" size="48" class="mb-3" />
         <div class="text-h6 mb-2">{{ t('signup.readyTitle') }}</div>
-        <p class="text-body-2 mb-2">{{ t('signup.readyBody') }}</p>
-        <VChip size="large" variant="tonal" color="primary" class="mb-2" data-testid="clinic-id">{{ slug }}</VChip>
-        <p class="text-caption text-medium-emphasis mb-4">{{ t('signup.readyHint') }}</p>
+        <template v-if="!single">
+          <p class="text-body-2 mb-2">{{ t('signup.readyBody') }}</p>
+          <VChip size="large" variant="tonal" color="primary" class="mb-2" data-testid="clinic-id">{{ slug }}</VChip>
+          <p class="text-caption text-medium-emphasis mb-4">{{ t('signup.readyHint') }}</p>
+        </template>
+        <p v-else class="text-body-2 mb-4">{{ t('signup.readyBodySingle') }}</p>
         <VBtn color="primary" size="large" block @click="proceed">{{ t('actions.continue') }}</VBtn>
       </div>
 
       <div v-else-if="state === 'already'" class="text-center">
         <VIcon icon="mdi-check-circle-outline" color="success" size="48" class="mb-3" />
         <div class="text-h6 mb-2">{{ t('signup.alreadyTitle') }}</div>
-        <p class="text-body-2 mb-4">{{ t('signup.alreadyBody', { slug }) }}</p>
-        <VBtn color="primary" block :to="{ path: '/auth/login', query: { clinic: slug } }">{{ t('auth.signIn') }}</VBtn>
+        <p class="text-body-2 mb-4">{{ t(single ? 'signup.alreadyBodySingle' : 'signup.alreadyBody', { slug }) }}</p>
+        <VBtn color="primary" block :to="single ? '/auth/login' : { path: '/auth/login', query: { clinic: slug } }">{{ t('auth.signIn') }}</VBtn>
       </div>
 
       <div v-else-if="state === 'held'" class="text-center" data-testid="signup-held">

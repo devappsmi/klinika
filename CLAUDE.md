@@ -67,7 +67,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1410 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1427 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test
@@ -146,6 +146,9 @@ node apps/web/scripts/gen-pseudo.mjs            # after every en.json change (CI
   `tar --exclude=node_modules --exclude=.env --exclude=dist --exclude=.nuxt --exclude=.output --exclude=.git --exclude=_incoming --exclude=_to_delete --exclude=backups -czf ..\ucms-deploy-<date>.tar.gz .`
   then on the VPS: `backup-now.sh`, extract to `/opt/ucms`, `deploy.sh`. **The VPS `.env` is not touched by
   a package**: a new setting must be added by hand (document it in runbook step 8).
+- **One clinic per server** (`TENANCY=single`, PO, 14 Nov 2026; the app default stays `multi`): the first visitor
+  sets the clinic up (no key), then sign-up closes, sign-in needs no Clinic ID and the platform console is off.
+  Details: README "Decisions recorded in code".
 - Development-only settings on the VPS — all four must change before real clinics (`MFA=off` too: PO, 4 Nov 2026, two-factor sign-in switched off; must be `on` before real clinics):
   `DATA_EXPORT=off` (full export hidden, PO 26 Oct; must be back `on` before public release, BR-026),
   `LEGAL_ALLOW_DRAFT=on` (draft ToS/DPA), `SIGNUP_EMAIL_VERIFICATION=off` (sign-up without the

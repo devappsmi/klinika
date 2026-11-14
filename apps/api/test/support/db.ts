@@ -13,6 +13,43 @@ export function migratorClient(): pg.Client {
   return new pg.Client({ connectionString: process.env.TEST_MIGRATOR_DATABASE_URL });
 }
 
+/**
+ * A second, EMPTY test database (name must end in _test) for the cases that need a server with no clinic at
+ * all: the shared test database always holds the harness's tenants. Created through BOOTSTRAP_DATABASE_URL
+ * (the same superuser connection `pnpm db:bootstrap` uses; CI and .env.example provide it), owned by the
+ * migrator like the others. Returns the app and migrator URLs for it; the caller migrates it.
+ */
+export async function ensureScratchDatabase(name: string): Promise<{ appUrl: string; migratorUrl: string }> {
+  if (!/_test$/.test(name)) throw new Error(`scratch database "${name}" must end with _test`);
+  const bootstrap = process.env.BOOTSTRAP_DATABASE_URL;
+  if (!bootstrap) throw new Error('BOOTSTRAP_DATABASE_URL is required to create the scratch test database (see .env.example)');
+  const admin = new pg.Client({ connectionString: bootstrap });
+  await admin.connect();
+  try {
+    const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);
+    if (exists.rowCount === 0) await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(name)} OWNER ucms_migrator`);
+  } finally {
+    await admin.end();
+  }
+  const withName = (url: string) => {
+    const u = new URL(url);
+    u.pathname = `/${name}`;
+    return u.toString();
+  };
+  return { appUrl: withName(process.env.TEST_DATABASE_URL!), migratorUrl: withName(process.env.TEST_MIGRATOR_DATABASE_URL!) };
+}
+
+/** One raw query as the migrator on any test database (for counting rows in the scratch database). */
+export async function queryOn<T extends pg.QueryResultRow = Record<string, unknown>>(connectionString: string, text: string): Promise<T[]> {
+  const c = new pg.Client({ connectionString });
+  await c.connect();
+  try {
+    return (await c.query<T>(text)).rows;
+  } finally {
+    await c.end();
+  }
+}
+
 export interface TenantTable {
   table: string;
   column: string;

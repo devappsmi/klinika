@@ -10,6 +10,7 @@ import type { ApiError } from '~/composables/useApi';
 const { t } = useI18n();
 useHead({ title: t('setup.title') });
 const auth = useAuth();
+const tenancy = useTenancy();
 const canManage = computed(() => auth.can('organization.manage'));
 
 type StepKey = 'account' | 'profile' | 'localization' | 'regulatory';
@@ -173,7 +174,7 @@ async function copySlug() {
       <VCard v-else-if="current === 'account'" :title="t('setup.steps.account.title')" :subtitle="t(auth.feature('mfa') ? 'setup.steps.account.subtitle' : 'setup.steps.account.subtitleNoMfa')">
         <VCardText>
           <VList density="compact">
-            <VListItem :title="t('setup.clinicId')" :subtitle="t('setup.clinicIdHint')">
+            <VListItem v-if="!tenancy.single.value" :title="t('setup.clinicId')" :subtitle="t('setup.clinicIdHint')">
               <template #append>
                 <VChip color="primary" variant="tonal" class="mr-1" data-testid="setup-clinic-id">{{ ob.slug }}</VChip>
                 <VBtn icon="mdi-content-copy" variant="text" size="small" :aria-label="t('actions.copy')" @click="copySlug" />

@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
-import { getEnv, mfaEnabled } from '../config/env.js';
+import { getEnv, mfaEnabled, singleTenant } from '../config/env.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { appUser, authToken, mfaRecoveryCode, organizationSecurityPolicy, role, userRole, type AppUser } from '../db/schema.js';
 import { TenantContext } from '../tenant/tenant-context.js';
@@ -48,9 +48,22 @@ export class AuthService {
   // Login
   // ---------------------------------------------------------------------------
 
-  async login(input: { organizationSlug: string; email: string; password: string }, meta: RequestMeta): Promise<LoginResult> {
+  /**
+   * The clinic a sign-in or a password reset is for. Multi-clinic: the Clinic ID. Single-clinic
+   * (TENANCY=single): the server's only clinic, whatever Clinic ID came with the request. If several
+   * clinics exist anyway (a server switched from multi), the Clinic ID decides, so nobody is locked out.
+   */
+  private async resolveClinic(slug: string | undefined): Promise<{ organizationId: string; status: string } | undefined> {
+    if (singleTenant()) {
+      const only = await this.db.resolveOnlyOrganization();
+      if (only) return only;
+    }
+    return slug ? this.db.resolveOrganizationSlug(slug) : undefined;
+  }
+
+  async login(input: { organizationSlug?: string; email: string; password: string }, meta: RequestMeta): Promise<LoginResult> {
     const email = input.email.trim().toLowerCase();
-    const org = await this.db.resolveOrganizationSlug(input.organizationSlug);
+    const org = await this.resolveClinic(input.organizationSlug);
     if (!org || org.status === 'closed' || org.status === 'suspended') {
       await this.passwords.verifyDummy(input.password);
       throw new UnauthorizedException(GENERIC_LOGIN_ERROR);
@@ -165,9 +178,9 @@ export class AuthService {
   // ---------------------------------------------------------------------------
 
   /** Always resolves; the response never reveals whether the account exists (hny AC-4). */
-  async forgotPassword(input: { organizationSlug: string; email: string }): Promise<void> {
+  async forgotPassword(input: { organizationSlug?: string; email: string }): Promise<void> {
     const email = input.email.trim().toLowerCase();
-    const org = await this.db.resolveOrganizationSlug(input.organizationSlug);
+    const org = await this.resolveClinic(input.organizationSlug);
     if (!org) return;
     await this.db.withTenantId(org.organizationId, async (tx) => {
       const [user] = await tx.select().from(appUser).where(and(eq(appUser.email, email), eq(appUser.status, 'active'))).limit(1);

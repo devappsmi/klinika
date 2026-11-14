@@ -5,7 +5,7 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1410 uji** (1406 + 4 uji `MFA=off`, 4 Nov; 1406 hijau dan 4 uji format IDR gagal, baik di Node 22 lokal maupun di CI GitHub (Node 26, 7 Nov): uji itu bergantung pada data ICU/CLDR (rupiah kini 0 desimal, uji mengira 2); tidak terkait MFA atau UI, belum diperbaiki) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **198/198** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1427 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **204/204** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
@@ -13,6 +13,57 @@
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
 
 ---
+
+## 0t. Server satu klinik: saklar `TENANCY`, set-up pertama tanpa multi-tenant — 14 Nov
+
+**Permintaan PO (Firman, 14 Nov):** "mau merubah proses awal untuk clinic baru: saat ini aplikasi support multi tenancy, dirubah menjadi single tenant; rubah saat config awal tidak untuk multi tenancy application; pertama kali user mulai buka aplikasi, config hanya untuk satu tenant."
+
+**Keputusan PO (jawaban atas dua pertanyaan):** (1) **mode single-tenant lewat saklar**, skema database dan RLS tetap; (2) halaman set-up pertama **tanpa kunci** ("siapa pun yang pertama membuka").
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Saklar, bukan penulisan ulang.** `TENANCY=multi|single` di `apps/api/src/config/env.ts`. Bawaan aplikasi `multi` (perilaku lama; semua uji lama berlaku); kit VPS memakai `single` (`deploy/vps/.env.example`). Alasan: membuang `organization_id`/RLS mengubah aturan #1 (isolasi tenant, G-1/G-2) dan 1.400+ uji; saklar memberi hasil yang diminta (satu klinik) tanpa risiko itu, dan bisa dibalik.
+- **Set-up pertama = form sign-up yang ada**, dengan kata-kata lain ("Set up your clinic"). Tanpa tinjauan penyalahgunaan: tidak ada staf platform yang bisa melepas pendaftaran yang ditahan, jadi `riskFlags` kosong pada mode single. E-mail sekali pakai (domain disposable) tetap ditolak.
+- **Satu klinik dijaga di database-nya, bukan hanya di API:** transaksi provisioning mengambil advisory lock dan menghitung `organization_directory` (tanpa RLS, memuat semua klinik); bila sudah ada, 409 `SETUP_COMPLETE`. Dua orang yang membuka bersamaan: tepat satu klinik (diuji; uji ini gagal bila guard dimatikan).
+- **Setelah klinik ada:** sign-up dan resend menjawab 409 `SETUP_COMPLETE`; `GET /v1/signup/config` memberi `tenancy` dan `needsSetup`.
+- **Login tanpa Clinic ID:** `organizationSlug` opsional pada mode single; dipakai satu-satunya klinik, Clinic ID yang dikirim diabaikan. **Bila ternyata ada beberapa klinik** (server yang dialihkan dari multi), Clinic ID tetap menentukan, supaya tidak ada yang terkunci; API menulis peringatan saat start. Batas laju per akun memakai e-mail saja (`acct:-:email`).
+- **Konsol platform mati** pada mode single: `/v1/platform/*` menjawab 404 `FEATURE_OFF` lewat hook `onRequest` (kunci platform pun tidak berlaku); halaman `/platform/*` dialihkan ke login. Admin platform pertama tidak diperlukan (runbook langkah 5 hanya untuk multi).
+- **Risiko yang Anda terima (tanpa kunci):** sebelum klinik dibuat, siapa pun yang mencapai alamat server lebih dulu menjadi admin. Mitigasi tanpa kode: `UCMS_ALLOW_FROM` atau buat klinik segera. API menulis peringatan tiap start selama belum ada klinik. Bila nanti ingin lebih aman: kunci `SETUP_KEY` dari `.env` (belum dibangun).
+- **Server yang sudah berisi banyak klinik** tidak diubah datanya. Untuk server satu klinik yang bersih: reset database (runbook §8).
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **API** | `TENANCY` + `singleTenant()`; guard provisioning (lock + hitung, 409 `SETUP_COMPLETE`); `SignupService`: `publicConfig` (async, `tenancy`, `needsSetup`), penutupan sign-up/resend, tanpa penahanan, peringatan start, e-mail selamat datang tanpa `?clinic=`; login/lupa sandi tanpa slug (`resolveClinic`, `TenantDb.countOrganizations/resolveOnlyOrganization`); hook 404 untuk `/v1/platform` |
+| **Web** | `utils/tenancy.ts` (aturan rute, murni), `composables/useTenancy.ts`, middleware `auth.global.ts`, halaman sign-up berwajah "Set up your clinic", login dan lupa sandi tanpa Clinic ID dan tanpa tautan "buat akun klinik", wizard tanpa baris Clinic ID; i18n `signup.firstRun.*` (+ pseudo) |
+| **Kit VPS dan dokumen** | `.env.example` (root dan VPS), `compose.yml`, `deploy/vps/README.md`, runbook (langkah 5, 6, 8, batasan), `Proses-Bisnis-UCMS.md` §2 dan §14, README "Decisions recorded in code", `CLAUDE.md` §7 |
+| **Uji** | `test/single-tenant/first-run.spec.ts` (12 uji pada database kosong sendiri `ucms_single_test` lewat `BOOTSTRAP_DATABASE_URL`: konfigurasi, login sebelum ada klinik, `SIGNUP_ENABLED=off`, dua set-up bersamaan, e-mail selamat datang, penutupan, panggilan langsung ke provisioning, login tanpa Clinic ID, lupa sandi, batas laju per e-mail, konsol platform mati, dan alur dengan konfirmasi e-mail) dan `single-mode.spec.ts` (5 uji pada database bersama: multi tidak berubah, sign-up tertutup, beberapa klinik, URL ber-encode, platform 404); `web/test/tenancy-redirect.spec.ts` (6 uji) |
+
+### Cek
+- API: typecheck 0 error, **suite penuh 1427/1427** (1410 lama + 17 baru; dijalankan dua kali: sebelum dan sesudah perbaikan review; semua berlaku pada `TENANCY=multi`, bawaan), `pnpm check:tenant-rules` bersih. Tidak ada kode bergantung waktu yang berubah, jadi uji zona waktu tidak diulang.
+- Web: 204/204 uji (198 + 6), typecheck 0 error TS, pseudo-locale `--check`.
+- Uji mutan: guard provisioning dimatikan sementara → uji dua set-up bersamaan dan uji sesudahnya gagal (dua klinik terbentuk); dikembalikan.
+- Browser (API `TENANCY=single` di database kosong, web dev): 15 langkah lulus tanpa error konsol: kunjungan pertama ke `/`, `/auth/login` dan `/platform/login` dialihkan; form berjudul "Set up your clinic", tanpa tautan "already have an account", tombol "Set up clinic"; setelah set-up pemilik masuk ke wizard (tanpa baris Clinic ID); `/signup` tertutup; login dan lupa sandi tanpa Clinic ID dan tanpa tautan "buat akun klinik"; login tanpa Clinic ID berhasil; setelah keluar `/signup` dialihkan ke login.
+
+### Review independen
+Subagent baru meninjau diff (tanpa kesimpulan saya): tidak ada jalur yang membuat klinik kedua; guard provisioning benar tempatnya; mode `multi` (bawaan) tidak berubah. Temuan, semuanya diperiksa ulang:
+1. **Konsol platform bisa ditembus lewat URL ber-encode persen** (benar, direproduksi pada Fastify 5.12.7: `/v1/%70latform/signups` → 200): hook membaca URL mentah, sedangkan router mendekode dulu. Diperbaiki: hook memeriksa URL mentah **dan** rute yang cocok (`req.routeOptions.url`); cacat yang sama pada hook `DATA_EXPORT` ikut diperbaiki. Uji: tiga bentuk ber-encode untuk platform dan dua untuk ekspor data; mutan "hanya URL mentah" gagal di uji itu.
+2. **Batas laju per akun bisa dihindari dengan mengganti Clinic ID** (benar; paling berbahaya untuk lupa sandi, yang hanya dibatasi per akun dan per IP): pada mode single kunci akun memakai e-mail saja. Uji: empat permintaan dengan Clinic ID berbeda, keempat kena batas 429.
+3. **Web menyembunyikan Clinic ID pada mode single walau server berisi beberapa klinik, sehingga tak seorang pun bisa login lewat browser** (benar): `GET /v1/signup/config` kini memberi `clinicIdRequired` (selalu pada multi; pada single hanya bila klinik lebih dari satu), dan login/lupa sandi memakainya. Dicoba di browser pada database dev berisi 2 klinik: kolom Clinic ID tampil dan login berhasil.
+4. **`needsSetup` basi mengirim pengguna ke form yang sudah tertutup** (benar; terjadi bila set-up selesai lewat tautan e-mail, setelah keluar, atau di tab lain): middleware memuat ulang konfigurasi sebelum mengalihkan ke `/signup`, dan halaman verifikasi memuat ulang setelah berhasil.
+5. **Kegagalan API pada muat pertama diingat sepanjang sesi** (benar): konfigurasi tetap "belum dimuat" sehingga navigasi berikutnya mencoba lagi.
+6. **Clinic ID masih tampil pada mode single** (benar): halaman verifikasi (chip, teks "already", tautan `?clinic=`) dan e-mail selamat datang diganti varian tanpa Clinic ID (`signup_welcome_single`; uji memeriksa isi e-mail). Baris Clinic ID di Pengaturan > Organisasi dibiarkan (tidak mengganggu).
+7. **`SETUP_COMPLETE` pada `/verify` terbaca "tautan tidak sah"** (benar): kini mengalihkan ke login.
+8. **Permintaan masih bisa "ditahan" tanpa peninjau** (benar, hanya dari sisa data mode multi): pada mode single `admit` tidak menahan (termasuk baris `held` lama dan `previously_rejected`). `SIGNUP_REVIEW_ALL` diabaikan pada mode single (dicatat di `.env.example`).
+9. **Lingkungan uji tidak mengunci `TENANCY`** (benar): `setup-env.ts` kini mengunci `multi`; uji saklar memulihkan nilai lama, bukan menghapusnya.
+- **Kelemahan uji (benar, diperbaiki):** uji balapan lama memakai nama klinik sama sehingga bisa lulus tanpa lock (slug bentrok lalu dicoba ulang); kini dua nama berbeda dan mutan tanpa guard menghasilkan dua klinik (uji gagal). Uji lupa sandi kini memastikan e-mail reset masuk ke pemilik tanpa Clinic ID. Uji baru: panggilan langsung ke `ProvisioningService` (jalur platform) ditolak; `SIGNUP_ENABLED=off` menutup jendela set-up; alur dengan konfirmasi e-mail (dua tautan, yang kedua 409, klik ganda tetap 200).
+- **Nit diperbaiki:** komentar `provisionIn` yang tertukar; komentar bahwa guard bergantung pada READ COMMITTED.
+- **Dicatat, tidak diubah:** pengunjung asing bisa tahu server belum di-set-up (`needsSetup` publik; itu yang Anda terima). Cara menutup jendela itu tanpa kode: `SIGNUP_ENABLED=off` sampai Anda siap (form tetap terlihat tetapi nonaktif). Baris sisa `signup_request` milik pemenang yang kalah tetap `pending_verification` sampai dibersihkan pemeliharaan (aman).
+
+### Belum termasuk
+- Kunci set-up (`SETUP_KEY`) untuk halaman pertama: tidak dibangun atas pilihan PO.
+- Menghapus kode multi-tenant (sign-up publik, konsol platform) dari repositori: tidak; mereka tetap ada di balik saklar.
+- Konversi otomatis server yang sudah berisi banyak klinik menjadi satu klinik (butuh keputusan: klinik mana yang dipertahankan).
+- Safari/Firefox dan pembaca layar belum dicek; mode `TENANCY=single` dengan `SIGNUP_EMAIL_VERIFICATION=on` diuji di API tetapi tidak dilihat di browser.
 
 ## 0s. Screenshot layar untuk tiap langkah alur per peran — 9 Nov
 
@@ -869,7 +920,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 198/198
+pnpm --filter @ucms/web test       # harus 204/204
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```

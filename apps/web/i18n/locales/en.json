@@ -473,6 +473,11 @@
   },
   "signup": {
     "title": "Create your clinic on UCMS",
+    "firstRun": {
+      "title": "Set up your clinic",
+      "subtitle": "You are the first to open this server. Create the clinic and its administrator account. When it is created this page closes and everyone else signs in.",
+      "submit": "Set up clinic"
+    },
     "subtitle": "Free for the core modules. You will confirm your e-mail before anything is created.",
     "subtitleNoEmail": "Free for the core modules. Your clinic is created as soon as you submit this form.",
     "sectionClinic": "Your clinic",
@@ -509,6 +514,8 @@
     "readyHint": "We have e-mailed it to you as well.",
     "alreadyTitle": "Already confirmed",
     "alreadyBody": "This registration was confirmed earlier. Sign in with Clinic ID {slug}.",
+    "alreadyBodySingle": "This registration was confirmed earlier. Sign in with the e-mail and password you chose.",
+    "readyBodySingle": "Your clinic is ready. You and your staff sign in with an e-mail and a password; there is no Clinic ID to remember.",
     "heldTitle": "We are reviewing your registration",
     "heldBody": "Thank you for confirming your e-mail. Some registrations are checked by a person before the clinic is created. You will hear from us by e-mail, usually within one business day.",
     "heldBodyNoEmail": "Some registrations are checked by a person before the clinic is created. Once it is approved, you sign in with this e-mail and the password you chose; the Clinic ID is sent to this address.",
@@ -532,6 +539,7 @@
       "alreadyProvisioned": "A clinic was created with this e-mail in the last 24 hours. Sign in with its Clinic ID, or use another e-mail.",
       "closed": "This registration was rejected or has expired, so no clinic was created.",
       "retry": "The registration changed while it was being saved. Please try again.",
+      "setupComplete": "This server already has its clinic. Sign in instead.",
       "passwordMismatch": "That is not the password you chose when signing up."
     }
   },
