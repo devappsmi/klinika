@@ -14,8 +14,10 @@ const auth = useAuth();
 const route = useRoute();
 
 // Wide screens: the pill bar. Narrow screens: a drawer that opens from the menu button and closes
-// when a page is chosen.
-const { lgAndUp } = useDisplay();
+// when a page is chosen. The switch is at 1280 px (Vuetify's own `lg` starts at 1145 px).
+const BAR_MIN_WIDTH = 1280;
+const { width } = useDisplay();
+const lgAndUp = computed(() => width.value >= BAR_MIN_WIDTH);
 const drawer = ref(false);
 watch(() => route.path, () => { drawer.value = false; });
 watch(lgAndUp, (wide) => { if (wide) drawer.value = false; });
@@ -117,10 +119,10 @@ async function markRead(id: string) {
 
   <header class="ucms-bar-wrap">
     <div class="ucms-bar">
-      <VBtn v-if="!lgAndUp" icon variant="text" :aria-label="t('nav.toggle')" data-testid="nav-toggle" @click="drawer = !drawer">
+      <VBtn v-if="!lgAndUp" icon variant="text" :aria-label="t('nav.toggle')" :aria-expanded="drawer" data-testid="nav-toggle" @click="drawer = !drawer">
         <VIcon icon="mdi-menu" />
       </VBtn>
-      <NuxtLink to="/" class="ucms-brand" :aria-label="t('nav.home')">
+      <NuxtLink to="/" class="ucms-brand" :aria-label="`${t('app.name')}, ${t('nav.home')}`">
         <BrandMark />
         <span class="ucms-brand__name">{{ t('app.name') }}</span>
       </NuxtLink>
@@ -182,7 +184,7 @@ async function markRead(id: string) {
         <ThemeToggle />
         <VMenu location="bottom end" :offset="8">
           <template #activator="{ props: menu }">
-            <button v-bind="menu" type="button" class="ucms-avatar" :aria-label="auth.me.value?.displayName" data-testid="account-menu">
+            <button v-bind="menu" type="button" class="ucms-avatar" :aria-label="t('nav.accountMenu', { name: auth.me.value?.displayName ?? '' })" data-testid="account-menu">
               <template v-if="initials">{{ initials }}</template>
               <VIcon v-else icon="mdi-account" aria-hidden="true" />
             </button>

@@ -190,7 +190,7 @@ async function openHistory(key: string) {
     </VCol>
 
     <VCol v-if="!props.embedded" cols="12" md="4">
-      <VCard v-if="canManage" variant="tonal" class="position-sticky" style="top: 88px">
+      <VCard v-if="canManage" variant="tonal" class="position-sticky" style="top: calc(var(--ucms-bar-h) + 16px)">
         <VCardTitle>{{ t('config.applyTitle') }}</VCardTitle>
         <VCardText>
           <ConfigEffectiveFromField v-model="effectiveFrom" />

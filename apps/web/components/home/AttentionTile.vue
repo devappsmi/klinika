@@ -19,7 +19,7 @@ const n = (v: number) => fmt.value.number(v);
         <span class="attention__no" aria-hidden="true">{{ n(a.count) }}</span>
         <div class="attention__text">
           <span class="attention__label"><span class="attention__sr">{{ n(a.count) }} · </span>{{ a.label }}</span>
-          <NuxtLink :to="a.to" class="attention__link" :data-testid="`attention-${a.key}`">{{ t('home.attention.open') }}<VIcon icon="mdi-arrow-right" size="16" aria-hidden="true" /></NuxtLink>
+          <NuxtLink :to="a.to" class="attention__link" :aria-label="`${t('home.attention.open')}: ${a.label}`" :data-testid="`attention-${a.key}`">{{ t('home.attention.open') }}<VIcon icon="mdi-arrow-right" size="16" aria-hidden="true" /></NuxtLink>
         </div>
       </li>
     </ul>

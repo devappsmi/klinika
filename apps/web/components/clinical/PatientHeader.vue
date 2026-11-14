@@ -156,9 +156,15 @@ const rx = computed(() => auth.can('clinical.read') || auth.can('prescriptions.r
   background: rgb(var(--v-theme-highlight)) !important;
   color: rgb(var(--v-theme-on-highlight)) !important;
 }
-.patient-id__actions :deep(.v-chip) {
-  /* The status chip is brand-coloured (navy) in some states: an edge keeps it a chip on the navy tile. */
+.patient-id :deep(.v-chip) {
+  /* A chip can be brand-coloured (navy) or a dark tint that melts into the navy tile: an edge keeps it a chip. */
   border: 1.5px solid rgba(255, 255, 255, 0.7);
+}
+/* Vuetify's faint focus overlay is invisible on the white edge of these buttons: draw a ring in the highlight colour. */
+.patient-id :deep(.v-btn:focus-visible),
+.patient-id :deep(.v-chip:focus-visible) {
+  outline: 3px solid rgb(var(--v-theme-highlight));
+  outline-offset: 3px;
 }
 .patient-id__actions :deep(.text-medium-emphasis) {
   color: rgba(255, 255, 255, 0.8) !important;

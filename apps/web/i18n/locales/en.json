@@ -36,6 +36,7 @@
     "toggle": "Show or hide the menu",
     "searchPlaceholder": "Search patients by name, MRN or phone",
     "language": "Language",
+    "accountMenu": "Account menu: {name}",
     "groups": {
       "frontDesk": "Front desk",
       "clinic": "Clinic",
@@ -2140,10 +2141,6 @@
       "visitsMonth": "Visits this month",
       "newPatientsMonth": "New patients this month",
       "today": "{value} today"
-    },
-    "mini": {
-      "visitsToday": "Visits today",
-      "collectedToday": "Collected today"
     },
     "owed": {
       "title": "Owed to the clinic",

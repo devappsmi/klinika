@@ -143,17 +143,21 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 // (with the 14-day bars and the change badge) for the roles that see the clinic's figures, else the first
 // figure of the caller's own role. The tinted tiles beside it are what waits for the caller; the headline
 // figure is never repeated among them.
-type Fig = { key: string; value: string; to?: string | Record<string, unknown> };
+type Fig = { key: string; label: string; value: string; to?: string | Record<string, unknown> };
+// A role that may not open the queue gets the figure without a link.
+const queueTo = computed(() => (canOpenQueue.value ? '/queue' : undefined));
 const heroFigure = computed<(Fig & { delta?: { pct: number; days: number }; bars?: number[] }) | null>(() => {
   const d = data.value;
   if (!d) return null;
   const n = (v: number) => fmt.value.number(v);
-  if (d.finance) return { key: 'visitsToday', value: n(d.finance.today.visits), to: reportLink('visits'), delta: visitDelta.value, bars: hasActivity.value ? visitSeries.value : undefined };
-  if (d.clinical) return { key: 'visitsToday', value: n(d.clinical.visitsToday), to: '/encounters' };
+  // Bars only when the visits themselves moved (the activity check also counts money).
+  if (d.finance) return { key: 'visitsToday', label: t('home.hero.visitsToday'), value: n(d.finance.today.visits), to: reportLink('visits'), delta: visitDelta.value, bars: hasSignal(visitSeries.value) ? visitSeries.value : undefined };
+  // A clinician's own count says so: it must not read like the clinic's.
+  if (d.clinical) return { key: 'visitsToday', label: t('dashboard.clinical.visitsToday'), value: n(d.clinical.visitsToday), to: '/encounters' };
   const waiting = d.front?.queueWaiting;
-  if (waiting !== undefined) return { key: 'waiting', value: n(waiting), to: '/queue' };
-  if (d.pharmacy) return { key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' };
-  if (d.cashier) return { key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' };
+  if (waiting !== undefined) return { key: 'waiting', label: t('home.hero.waiting'), value: n(waiting), to: queueTo.value };
+  if (d.pharmacy) return { key: 'toDispense', label: t('home.hero.toDispense'), value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' };
+  if (d.cashier) return { key: 'toBill', label: t('home.hero.toBill'), value: n(d.cashier.toBill), to: '/cashier' };
   return null;
 });
 const stackTiles = computed(() => {
@@ -161,13 +165,15 @@ const stackTiles = computed(() => {
   if (!d) return [];
   const n = (v: number) => fmt.value.number(v);
   const all: Fig[] = [];
-  const waiting = d.front?.queueWaiting ?? d.clinical?.queueWaiting;
-  if (waiting !== undefined) all.push({ key: 'waiting', value: n(waiting), to: '/queue' });
-  if (d.pharmacy) all.push({ key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
-  const collected = d.finance ? d.finance.today.collectedMinor : d.cashier?.collectedTodayMinor;
-  if (collected !== undefined) all.push({ key: 'collectedToday', value: money(collected), to: d.finance ? reportLink('payments') : '/cashier/closing' });
-  if (d.clinical) all.push({ key: 'chartsToSign', value: n(d.clinical.openCharts), to: '/encounters' });
-  if (d.cashier) all.push({ key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' });
+  // The clinician's own queue when there is one ("Waiting for me"), else the front desk's.
+  if (d.clinical) all.push({ key: 'waiting', label: t('dashboard.clinical.queueWaiting'), value: n(d.clinical.queueWaiting), to: queueTo.value });
+  else if (d.front) all.push({ key: 'waiting', label: t('home.hero.waiting'), value: n(d.front.queueWaiting), to: queueTo.value });
+  if (d.pharmacy) all.push({ key: 'toDispense', label: t('home.hero.toDispense'), value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
+  // The site's takings come only with the clinic's figures; a cashier sees their own.
+  if (d.finance) all.push({ key: 'collectedToday', label: t('home.hero.collectedToday'), value: money(d.finance.today.collectedMinor), to: reportLink('payments') });
+  else if (d.cashier) all.push({ key: 'myCollectedToday', label: t('dashboard.cashier.myCollectedToday'), value: money(d.cashier.myCollectedTodayMinor), to: '/cashier/closing' });
+  if (d.clinical) all.push({ key: 'chartsToSign', label: t('home.hero.chartsToSign'), value: n(d.clinical.openCharts), to: '/encounters' });
+  if (d.cashier) all.push({ key: 'toBill', label: t('home.hero.toBill'), value: n(d.cashier.toBill), to: '/cashier' });
   return all.filter((x) => x.key !== heroFigure.value?.key).slice(0, 3);
 });
 // Yellow, mint, white: the order of the mockup.
@@ -185,10 +191,12 @@ const heroBarsLabel = computed(() => {
 });
 const heroBarsCaption = computed(() => {
   const s = heroFigure.value?.bars;
-  return s?.length ? t('home.hero.barsCaption', { n: s.length, avg: fmt.value.number(Math.round(s.reduce((a, b) => a + b, 0) / s.length)) }) : '';
+  return s?.length ? t('home.hero.barsCaption', { n: s.length, avg: new Intl.NumberFormat(bundle.value.locale, { maximumFractionDigits: 1 }).format(s.reduce((a, b) => a + b, 0) / s.length) }) : '';
 });
 
-// ---- "needs attention": only what is above zero, with the worklist each item comes from.
+// ---- "needs attention": only what is above zero, with the worklist each item comes from. A role with none of
+// these sections (the manager) gets no tile: "nothing needs attention" would be false reassurance about data it never sees.
+const attentionApplies = computed(() => !!(data.value?.clinical || data.value?.pharmacy || data.value?.front || data.value?.cashier));
 const attention = computed(() => {
   const d = data.value;
   if (!d) return [];
@@ -208,6 +216,7 @@ const attention = computed(() => {
 
 <template>
   <section class="home-top" data-testid="home-hero">
+    <h1 v-if="!data" class="home-top__sr">{{ t('nav.home') }}</h1>
     <div v-if="data" class="home-top__text">
       <div class="home-top__date">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></div>
       <h1 class="home-top__title">{{ greeting }}</h1>
@@ -229,7 +238,7 @@ const attention = computed(() => {
     <section v-if="heroFigure" class="bento" data-testid="home-bento">
       <component :is="heroFigure.to ? NuxtLink : 'div'" v-bind="heroFigure.to ? { to: heroFigure.to } : {}" class="tile tile--navy" :class="{ 'tile--tall': heroBars.length }" :data-testid="`hero-${heroFigure.key}`">
         <div class="tile__row">
-          <span class="tile__label">{{ t(`home.hero.${heroFigure.key}`) }}</span>
+          <span class="tile__label">{{ heroFigure.label }}</span>
           <HomeDeltaBadge v-if="heroFigure.delta" solid :pct="heroFigure.delta.pct" :days="heroFigure.delta.days" />
         </div>
         <div class="tile__giant">{{ heroFigure.value }}</div>
@@ -239,14 +248,14 @@ const attention = computed(() => {
         <div v-if="heroBars.length" class="tile__caption">{{ heroBarsCaption }}</div>
       </component>
       <div v-if="stackTiles.length" class="bento__stack">
-        <NuxtLink v-for="(tile, i) in stackTiles" :key="tile.key" :to="tile.to" class="tile" :class="`tile--${STACK_TONES[i]}`" :data-testid="`hero-${tile.key}`">
-          <span class="tile__label">{{ t(`home.hero.${tile.key}`) }}</span>
+        <component :is="tile.to ? NuxtLink : 'div'" v-for="(tile, i) in stackTiles" :key="tile.key" v-bind="tile.to ? { to: tile.to } : {}" class="tile" :class="`tile--${STACK_TONES[i]}`" :data-testid="`hero-${tile.key}`">
+          <span class="tile__label">{{ tile.label }}</span>
           <span class="tile__value">{{ tile.value }}</span>
-        </NuxtLink>
+        </component>
       </div>
     </section>
 
-    <HomeAttentionTile v-if="!data.finance" class="mb-4" :items="attention" />
+    <HomeAttentionTile v-if="!data.finance && attentionApplies" class="mb-4" :items="attention" />
 
     <template v-if="data.finance">
       <div class="d-flex align-center mb-2">
@@ -289,7 +298,7 @@ const attention = computed(() => {
 
         <VCol cols="12" lg="5">
           <div class="d-flex flex-column ga-4 h-100">
-            <HomeAttentionTile :items="attention" />
+            <HomeAttentionTile v-if="attentionApplies" :items="attention" />
             <VCard v-if="owed" class="flex-grow-1" data-testid="dash-owed">
               <VCardItem><VCardTitle>{{ t('dashboard.owed.title') }}</VCardTitle></VCardItem>
               <VCardText>
@@ -351,6 +360,14 @@ const attention = computed(() => {
 .home-top__text {
   flex: 1 1 320px;
   min-width: 0;
+}
+.home-top__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .home-top__date {
   font-size: 0.95rem;

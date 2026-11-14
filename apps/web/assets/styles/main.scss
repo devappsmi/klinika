@@ -145,6 +145,10 @@ h2 {
 }
 
 // ---- the top bar: a white pill that floats on the grey page, sticky ----------------------------
+:root {
+  // Height of the sticky bar on one row (16 px above, 66 px bar, 12 px below): sticky side cards sit under it.
+  --ucms-bar-h: 94px;
+}
 .ucms-bar-wrap {
   position: sticky;
   top: 0;
@@ -236,6 +240,11 @@ h2 {
   width: 44px;
   height: 44px;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.2);
+}
+// Vuetify's own focus effect (a faint overlay) is too weak on the bar's round buttons: draw the ring.
+.ucms-bar .v-btn:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
 }
 .ucms-avatar {
   display: inline-grid;
@@ -329,8 +338,6 @@ h2 {
 // ---- the platform console's own top bar -----------------------------------------------------
 .ucms-topbar.v-app-bar {
   box-shadow: none !important;
-}
-.ucms-topbar:not(.ucms-topbar--page).v-app-bar {
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
 }
 
