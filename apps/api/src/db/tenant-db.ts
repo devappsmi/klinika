@@ -120,6 +120,21 @@ export class TenantDb implements OnModuleDestroy {
     return rows[0];
   }
 
+  /** How many clinics this server holds (organization_directory has no RLS and lists every one). */
+  async countOrganizations(): Promise<number> {
+    const [r] = await this.db.select({ n: sql<number>`count(*)::int` }).from(schema.organizationDirectory);
+    return r?.n ?? 0;
+  }
+
+  /** TENANCY=single: the server's clinic — the directory row, when there is exactly one. */
+  async resolveOnlyOrganization(): Promise<{ organizationId: string; status: string } | undefined> {
+    const rows = await this.db
+      .select({ organizationId: schema.organizationDirectory.organizationId, status: schema.organizationDirectory.status })
+      .from(schema.organizationDirectory)
+      .limit(2);
+    return rows.length === 1 ? rows[0] : undefined;
+  }
+
   async organizationSlugById(organizationId: string): Promise<string | undefined> {
     const rows = await this.db
       .select({ slug: schema.organizationDirectory.slug })

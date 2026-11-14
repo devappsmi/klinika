@@ -39,6 +39,15 @@ alone signs in, for clinic users and platform staff, and the MFA screens are hid
 authenticator secrets are kept; `MFA=on` (then `bash deploy.sh --no-build`) asks for codes again.
 Set it back to `on` before real clinics use the server.
 
+The server is **one clinic** (`TENANCY=single`, decision of 14 Nov): the first person to open the app sets the
+clinic up (the sign-up form, called *Set up your clinic*) and becomes its administrator; after that sign-up is
+closed (`409 SETUP_COMPLETE`), sign-in needs no Clinic ID, and the platform console (`/v1/platform/*`, `/platform/*`)
+answers 404. There is **no key** on that first page, so until it is done anyone who reaches the server first
+owns it: restrict the address with `UCMS_ALLOW_FROM`, or open the port only after you set the clinic up.
+The database is the same as in the multi-clinic mode (`organization_id` and row-level security stay), and
+`TENANCY=multi` brings the old behaviour back. A server that already holds several clinics keeps working with
+the Clinic ID (it is still required to tell them apart); for a clean single-clinic server reset the database.
+
 ## What the server needs
 
 - Linux x86-64 with **Docker Engine 24+** and the Compose plugin **2.24.4+** (`docker compose version`).
@@ -77,6 +86,10 @@ curl -s -X POST "$UCMS_PUBLIC_URL/v1/platform/staff" \
 ```
 
 ### The first clinic
+
+With `TENANCY=single` (the default in `.env.example`) just open `UCMS_PUBLIC_URL`: every page leads to *Set up your
+clinic*. Fill it in once; you are signed in as the administrator and continue with the setup wizard. The
+description below is for `TENANCY=multi`.
 
 Open `UCMS_PUBLIC_URL` → *Sign up*. With `SIGNUP_EMAIL_VERIFICATION=off` (the default in
 `.env.example`, for a development server) the clinic is created and you are signed in at once

@@ -1,5 +1,7 @@
 /**
  * Every route outside the public ones (/auth/*, /signup*, /platform/*) needs a session.
+ * On a single-clinic server (TENANCY=single) the first visitor is led to the set-up form, the sign-up and
+ * platform pages are closed afterwards (utils/tenancy.ts).
  * Accounts in a setup state (forced password change, mandatory MFA, pending ToS/DPA for
  * the clinic's acceptor) are sent to that step first — the API enforces the same gates
  * server-side; this just avoids a wall of 403s. A clinic still in setup lands on the
@@ -11,10 +13,17 @@ const LEGAL_EXEMPT = ['/account'];
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server) return;
+  const tenancy = useTenancy();
+  if (!tenancy.loaded.value) await tenancy.refresh();
   // Platform operations use their own staff session (middleware/platform.ts), never the clinic one.
-  if (to.path.startsWith('/platform/')) return;
+  if (to.path.startsWith('/platform/')) {
+    const away = tenancyRedirect(to.path, { single: tenancy.single.value, needsSetup: tenancy.needsSetup.value, signedIn: false });
+    return away ? navigateTo(away) : undefined;
+  }
   const auth = useAuth();
   if (!auth.loaded.value) await auth.refresh();
+  const away = tenancyRedirect(to.path, { single: tenancy.single.value, needsSetup: tenancy.needsSetup.value, signedIn: Boolean(auth.me.value) });
+  if (away && away !== to.path) return navigateTo(away);
 
   if (!auth.me.value) {
     if (isPublicPath(to.path)) return;

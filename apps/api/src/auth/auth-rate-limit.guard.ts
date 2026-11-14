@@ -18,7 +18,8 @@ export const AuthRateLimit = (spec: AuthRateLimitSpec) => SetMetadata(AUTH_RATE_
 const accountKey = (body: Record<string, unknown>) => {
   const slug = typeof body.organizationSlug === 'string' ? body.organizationSlug.toLowerCase() : '';
   const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : '';
-  return slug && email ? `acct:${slug}:${email}` : undefined;
+  // No Clinic ID (a single-clinic server): the account is the e-mail alone, still limited per account.
+  return email ? `acct:${slug || '-'}:${email}` : undefined;
 };
 const tokenKey = (field: string) => (body: Record<string, unknown>) => (typeof body[field] === 'string' ? `tok:${(body[field] as string).slice(0, 16)}` : undefined);
 

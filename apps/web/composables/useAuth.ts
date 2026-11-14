@@ -45,7 +45,8 @@ export function useAuth() {
   }
 
   async function login(organizationSlug: string, email: string, password: string): Promise<LoginResponse> {
-    const r = await apiCall<LoginResponse>('/v1/auth/login', { method: 'POST', body: { organizationSlug, email, password } });
+    // A single-clinic server has no Clinic ID: nothing is sent, and the API signs in to its one clinic.
+    const r = await apiCall<LoginResponse>('/v1/auth/login', { method: 'POST', body: { ...(organizationSlug ? { organizationSlug } : {}), email, password } });
     if (!r.mfaRequired) await refresh();
     return r;
   }

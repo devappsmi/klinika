@@ -97,6 +97,9 @@ services:
       DATA_EXPORT: ${DATA_EXPORT:-off}
       # Two-factor sign-in: off on the development server (PO, 4 Nov 2026); on before real clinics.
       MFA: ${MFA:-on}
+      # One clinic per server (PO, 14 Nov 2026): set up by the first visitor, then sign-up closes and the
+      # platform console is off. A .env without the line keeps the multi-clinic behaviour.
+      TENANCY: ${TENANCY:-multi}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       db-migrate: { condition: service_completed_successfully }
