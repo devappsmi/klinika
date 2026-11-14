@@ -14,7 +14,7 @@
 
 ---
 
-## 0s. Server satu klinik: saklar `TENANCY`, set-up pertama tanpa multi-tenant — 14 Nov
+## 0t. Server satu klinik: saklar `TENANCY`, set-up pertama tanpa multi-tenant — 14 Nov
 
 **Permintaan PO (Firman, 14 Nov):** "mau merubah proses awal untuk clinic baru: saat ini aplikasi support multi tenancy, dirubah menjadi single tenant; rubah saat config awal tidak untuk multi tenancy application; pertama kali user mulai buka aplikasi, config hanya untuk satu tenant."
 
@@ -64,6 +64,24 @@ Subagent baru meninjau diff (tanpa kesimpulan saya): tidak ada jalur yang membua
 - Menghapus kode multi-tenant (sign-up publik, konsol platform) dari repositori: tidak; mereka tetap ada di balik saklar.
 - Konversi otomatis server yang sudah berisi banyak klinik menjadi satu klinik (butuh keputusan: klinik mana yang dipertahankan).
 - Safari/Firefox dan pembaca layar belum dicek; mode `TENANCY=single` dengan `SIGNUP_EMAIL_VERIFICATION=on` diuji di API tetapi tidak dilihat di browser.
+
+## 0s. Screenshot layar untuk tiap langkah alur per peran — 9 Nov
+
+**Permintaan PO (Firman, 8 Nov):** "setiap proses Alur per peran ambil screenshot nya dari setiap proses".
+
+Keputusan yang saya ambil dan bisa diubah:
+- Satu kunjungan sintetis dijalankan penuh di aplikasi (`main` terbaru, tampilan Sky) di lingkungan lokal, sebagai akun tiap peran dari data master sintetis (klinik "Klinik Sehat Sentosa"): resepsionis, perawat, dokter, apoteker, kasir; langkah penjamin dikerjakan kasir atas nama klinik. Form sederhana (pendaftaran, walk-in) diisi di layar; isi rekam medis, resep, penyerahan obat, dan tagihan lewat API sebagai peran yang sama, lalu layarnya di-screenshot.
+- Gambar JPEG lebar 1600 px (±3 MB total) di `docs/screenshots/alur-per-peran/`, ditautkan dari `docs/Proses-Bisnis-UCMS.md`; versi halaman visual dibagikan terpisah.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Screenshot** | 28 layar untuk 21 langkah swimlane (R1–R6, P1, D1–D4, A1–A3, K1–K6, J1–J2), 0 error konsol |
+| **Dokumen** | `Proses-Bisnis-UCMS.md` §1 "Tampilan layar tiap langkah": tabel kode langkah → screenshot |
+
+### Belum termasuk
+- Nama obat sintetis memuat kekuatan dan bentuk ("Paracetamol 500 mg tablet"), sehingga di layar kekuatan tertulis dua kali; ini penamaan data seed, bukan bug aplikasi. Bisa diperbaiki di `scripts/seed-master-data/data.mjs` bila diinginkan.
+- Screenshot perlu diambil ulang bila tampilan berubah lagi (skrip pengambilnya tidak disimpan di repo).
 
 ## 0r. Tampilan "Sky" (biru muda), arah D, diterapkan ke aplikasi — 8 Nov
 
