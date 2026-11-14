@@ -35,6 +35,7 @@
     "main": "Main navigation",
     "toggle": "Show or hide the menu",
     "searchPlaceholder": "Search patients by name, MRN or phone",
+    "language": "Language",
     "groups": {
       "frontDesk": "Front desk",
       "clinic": "Clinic",
@@ -72,13 +73,22 @@
       "morning": "Good morning, {name}",
       "afternoon": "Good afternoon, {name}",
       "evening": "Good evening, {name}",
-      "lead": "Here is how the clinic is doing today.",
       "waiting": "Waiting",
       "toDispense": "To dispense",
       "chartsToSign": "Charts to sign",
       "toBill": "To bill",
-      "visitsToday": "Visits today"
-    }
+      "visitsToday": "Visits today",
+      "collectedToday": "Collected today",
+      "barsLabel": "Visits per day, last {n} days. Today {today}; the busiest day {max}.",
+      "barsCaption": "Last {n} days · average {avg} per day"
+    },
+    "attention": {
+      "title": "Needs attention",
+      "none": "Nothing needs attention right now.",
+      "open": "Open"
+    },
+    "openQueue": "Open queue",
+    "newPatient": "New patient"
   },
   "auth": {
     "signIn": "Sign in",
@@ -857,6 +867,7 @@
       "title": "Allergies",
       "pill": "Allergies: {list}",
       "pillSevere": "Severe allergy: {list}",
+      "reviewBeforePrescribing": "Review before prescribing",
       "noneKnown": "No known allergies",
       "noneActive": "No active allergies",
       "notRecorded": "Allergies not recorded",

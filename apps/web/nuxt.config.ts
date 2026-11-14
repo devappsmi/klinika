@@ -45,7 +45,7 @@ export default defineNuxtConfig({
     ssr: { noExternal: ['vuetify'] },
   },
 
-  css: ['@fontsource-variable/dm-sans/index.css', '@fontsource-variable/inter/index.css', '@mdi/font/css/materialdesignicons.css', '~/assets/styles/main.scss'],
+  css: ['@fontsource-variable/manrope/index.css', '@mdi/font/css/materialdesignicons.css', '~/assets/styles/main.scss'],
 
   // FR-LOC-001 / G-7: every UI string lives in i18n/locales/*.json. pseudo.json is GENERATED
   // from en.json by scripts/gen-pseudo.mjs (pre-dev/build/test) and bundled like a real locale.
@@ -66,8 +66,8 @@ export default defineNuxtConfig({
     manifest: {
       name: 'UCMS',
       short_name: 'UCMS',
-      theme_color: '#1759b8',
-      background_color: '#e8f3ff',
+      theme_color: '#0f1f3d',
+      background_color: '#f1f3f8',
       display: 'standalone',
       icons: [],
     },

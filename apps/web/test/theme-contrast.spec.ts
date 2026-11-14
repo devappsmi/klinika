@@ -6,7 +6,7 @@ import { ucmsDark, ucmsLight } from '../theme/ucms-theme';
  * The palette is a design decision, but readability is not negotiable: this test fails when a
  * token change drops a text pair below WCAG 2.1 AA (4.5:1). It covers the pairs the screens
  * really use: text colours on cards and on the page, on their own tonal fill (Vuetify tints a
- * chip or alert with the text colour at 12 %), the brand colour on the patient band, the
+ * chip or alert with the text colour at 12 %), white on the patient band, the
  * clinical tokens as text, and the allergy / alert tokens on their warning surfaces.
  */
 type Rgb = [number, number, number];
@@ -38,13 +38,17 @@ describe.each([
     expect(ratio(hex(c['on-primary']!), hex(c.primary!))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('the navigation panel: body and medium-emphasis text are readable on it, and the brand colour on the active pill (the card colour)', () => {
+  it('the navigation drawer: body and medium-emphasis text are readable on it, and the active pill (brand colour) carries its own text', () => {
     const panel = hex(c.sidebar!);
     const ink = hex(c['on-surface']!);
     const medium = Number(theme.variables?.['medium-emphasis-opacity'] ?? 0.68);
     expect(ratio(ink, panel), 'ink on panel').toBeGreaterThanOrEqual(7);
     expect(ratio(blend(ink, panel, medium), panel), 'medium emphasis on panel').toBeGreaterThanOrEqual(4.5);
-    expect(ratio(hex(c.primary!), surface), 'brand on the active pill').toBeGreaterThanOrEqual(4.5);
+    expect(ratio(hex(c['on-primary']!), hex(c.primary!)), 'text on the active pill').toBeGreaterThanOrEqual(7);
+  });
+
+  it('the highlight tile and the avatar: navy ink is readable on the highlight colour', () => {
+    expect(ratio(hex(c['on-highlight']!), hex(c.highlight!)), 'ink on highlight').toBeGreaterThanOrEqual(7);
   });
 
   it.each(['primary', 'secondary', 'error', 'success', 'info', 'warning'])('%s is readable as text on cards, the page and its own tonal fill', (key) => {
@@ -64,8 +68,8 @@ describe.each([
     }
   });
 
-  it('the brand colour is readable on the patient band (the tabs sit there)', () => {
-    expect(ratio(hex(c.primary!), hex(c['clinical-patient-band']!))).toBeGreaterThanOrEqual(4.5);
+  it('white text is readable on the patient band (the identity tile of the patient screen)', () => {
+    expect(ratio([255, 255, 255], hex(c['clinical-patient-band']!))).toBeGreaterThanOrEqual(7);
   });
 
   it('every clinical colour is readable as text on a card', () => {

@@ -6,9 +6,10 @@ import { greetingPeriod, hasSignal, hourIn, owedSplit, trendDelta } from '~/util
  * Home (FR-ADM-008): today at the site, in the sections the caller's role works in — front
  * desk, my clinical day, pharmacy, cashier — and, for the manager and the administrator, the
  * clinic's figures with a 14-day trend. Counts only: each tile opens the worklist with the names.
- * Look ("Sky", 8 Nov 2026): a blue greeting banner with the figures that wait for the caller, white
- * figure cards with a tinted icon, a trend card with a Money / Visits switch, "today" cards with a
- * small trend, and the owed balances. Everything drawn comes from
+ * Look ("Bento", 14 Nov 2026): a greeting, then tiles of different sizes: a big navy tile with the
+ * day's headline figure (and the 14-day bars when the caller sees the clinic's figures), up to three
+ * tinted tiles with the figures that wait for the caller, a coral "needs attention" tile, a trend
+ * card with a Money / Visits switch and the owed balances. Everything drawn comes from
  * /v1/dashboard: no figure is invented, and a change badge appears only where the 14-day trend
  * supports it (see utils/home-metrics.ts).
  */
@@ -25,6 +26,7 @@ const mySites = computed(() => (sites.value ?? []).filter((s) => s.status === 'a
 const siteName = computed(() => (mySites.value.length > 1 ? mySites.value.find((s) => s.id === data.value?.siteId)?.name : undefined));
 watch(siteId, (v) => { void navigateTo({ query: v ? { site: v } : {} }, { replace: true }); });
 const { data, error, refresh, status } = useApi<Dashboard>('/v1/dashboard', { query: computed(() => (siteId.value ? { siteId: siteId.value } : {})) });
+const NuxtLink = resolveComponent('NuxtLink');
 const { data: health } = useApi<{ status: string; db: boolean }>('/health/ready');
 // Keep the numbers current while the page is open; a refetch keeps the previous figures on screen.
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -34,23 +36,10 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); });
 const f = useReportFormat(computed(() => data.value ?? null));
 const money = (v: number) => f.money(v);
 
-// ---- greeting banner: the clinic's clock decides the greeting; the chips are the figures this role
-// has to act on (first three that exist), each a link to its worklist.
-// The clinic's own clock (from the dashboard answer): the hero is drawn only once it is known, so the greeting never flips.
+// ---- greeting: the clinic's clock decides the greeting. The greeting is drawn only once the clock is
+// known (from the dashboard answer), so it never flips.
 const greeting = computed(() => (data.value ? t(`home.hero.${greetingPeriod(hourIn(data.value.timezone))}`, { name: auth.me.value?.displayName ?? '' }) : ''));
-const heroChips = computed(() => {
-  const d = data.value;
-  if (!d) return [];
-  const n = (v: number) => fmt.value.number(v);
-  const all: { key: string; value: string; to?: string | Record<string, unknown> }[] = [];
-  const waiting = d.front?.queueWaiting ?? d.clinical?.queueWaiting;
-  if (waiting !== undefined) all.push({ key: 'waiting', value: n(waiting), to: '/queue' });
-  if (d.pharmacy) all.push({ key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
-  if (d.clinical) all.push({ key: 'chartsToSign', value: n(d.clinical.openCharts), to: '/encounters' });
-  if (d.cashier) all.push({ key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' });
-  if (d.finance) all.push({ key: 'visitsToday', value: n(d.finance.today.visits), to: reportLink('visits') });
-  return all.slice(0, 3);
-});
+const canOpenQueue = computed(() => auth.can('queue.manage') || auth.can('clinical.read'));
 type Tile = { key: string; value: string; to?: string; tone?: 'warning' | 'error' };
 const sections = computed(() => {
   const d = data.value;
@@ -149,26 +138,86 @@ const moneySeries = computed(() => [
 ]);
 // The report a figure comes from, for the same site.
 const reportLink = (report: string, period = 'today') => ({ path: '/reports', query: { report, period, site: data.value?.siteId } });
+
+// ---- the first row of tiles. The big navy tile is today's headline figure: the visits of the whole clinic
+// (with the 14-day bars and the change badge) for the roles that see the clinic's figures, else the first
+// figure of the caller's own role. The tinted tiles beside it are what waits for the caller; the headline
+// figure is never repeated among them.
+type Fig = { key: string; value: string; to?: string | Record<string, unknown> };
+const heroFigure = computed<(Fig & { delta?: { pct: number; days: number }; bars?: number[] }) | null>(() => {
+  const d = data.value;
+  if (!d) return null;
+  const n = (v: number) => fmt.value.number(v);
+  if (d.finance) return { key: 'visitsToday', value: n(d.finance.today.visits), to: reportLink('visits'), delta: visitDelta.value, bars: hasActivity.value ? visitSeries.value : undefined };
+  if (d.clinical) return { key: 'visitsToday', value: n(d.clinical.visitsToday), to: '/encounters' };
+  const waiting = d.front?.queueWaiting;
+  if (waiting !== undefined) return { key: 'waiting', value: n(waiting), to: '/queue' };
+  if (d.pharmacy) return { key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' };
+  if (d.cashier) return { key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' };
+  return null;
+});
+const stackTiles = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const n = (v: number) => fmt.value.number(v);
+  const all: Fig[] = [];
+  const waiting = d.front?.queueWaiting ?? d.clinical?.queueWaiting;
+  if (waiting !== undefined) all.push({ key: 'waiting', value: n(waiting), to: '/queue' });
+  if (d.pharmacy) all.push({ key: 'toDispense', value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
+  const collected = d.finance ? d.finance.today.collectedMinor : d.cashier?.collectedTodayMinor;
+  if (collected !== undefined) all.push({ key: 'collectedToday', value: money(collected), to: d.finance ? reportLink('payments') : '/cashier/closing' });
+  if (d.clinical) all.push({ key: 'chartsToSign', value: n(d.clinical.openCharts), to: '/encounters' });
+  if (d.cashier) all.push({ key: 'toBill', value: n(d.cashier.toBill), to: '/cashier' });
+  return all.filter((x) => x.key !== heroFigure.value?.key).slice(0, 3);
+});
+// Yellow, mint, white: the order of the mockup.
+const STACK_TONES = ['sun', 'mint', 'plain'] as const;
+const BAR_MAX_PX = 96;
+const heroBars = computed(() => {
+  const series = heroFigure.value?.bars;
+  if (!series) return [];
+  const max = Math.max(...series, 1);
+  return series.map((v, i) => ({ key: i, h: Math.max(4, Math.round((v / max) * BAR_MAX_PX)), last: i === series.length - 1 }));
+});
+const heroBarsLabel = computed(() => {
+  const s = heroFigure.value?.bars;
+  return s?.length ? t('home.hero.barsLabel', { n: s.length, today: fmt.value.number(s[s.length - 1]!), max: fmt.value.number(Math.max(...s)) }) : '';
+});
+const heroBarsCaption = computed(() => {
+  const s = heroFigure.value?.bars;
+  return s?.length ? t('home.hero.barsCaption', { n: s.length, avg: fmt.value.number(Math.round(s.reduce((a, b) => a + b, 0) / s.length)) }) : '';
+});
+
+// ---- "needs attention": only what is above zero, with the worklist each item comes from.
+const attention = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const out: { key: string; count: number; label: string; to: string }[] = [];
+  const add = (section: string, key: string, count: number | undefined, to: string) => {
+    if (count && count > 0) out.push({ key: `${section}-${key}`, count, label: t(`dashboard.${section}.${key}`), to });
+  };
+  add('clinical', 'openCharts', d.clinical?.openCharts, '/encounters');
+  add('pharmacy', 'expired', d.pharmacy?.expired, '/pharmacy?tab=stock&filter=expired');
+  add('pharmacy', 'nearExpiry', d.pharmacy?.nearExpiry, '/pharmacy?tab=stock&filter=near_expiry');
+  add('pharmacy', 'lowStock', d.pharmacy?.lowStock, '/pharmacy?tab=stock&filter=low');
+  add('front', 'noShows', d.front?.noShows, '/appointments');
+  add('cashier', 'openBalances', d.cashier?.openBalances, '/cashier');
+  return out;
+});
 </script>
 
 <template>
-  <div class="d-flex align-center flex-wrap justify-end ga-3 mb-3">
-    <VSelect v-if="mySites.length > 1" :model-value="siteId ?? data?.siteId ?? null" :items="mySites.map((s) => ({ value: s.id, title: s.name }))" :label="t('dashboard.site')" density="compact" variant="outlined" hide-details style="max-width: 220px" data-testid="dash-site" @update:model-value="(v) => (siteId = v)" />
-    <VChip v-if="health && (health.status !== 'ok' || !health.db)" color="warning" size="small" prepend-icon="mdi-alert-outline">{{ t('home.status.degraded') }}</VChip>
-    <VBtn variant="text" prepend-icon="mdi-refresh" :loading="status === 'pending' && !!data" @click="refresh()">{{ t('actions.refresh') }}</VBtn>
-  </div>
-
-  <section v-if="data" class="home-hero" data-testid="home-hero">
-    <div class="home-hero__text">
-      <div class="home-hero__date">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></div>
-      <h1 class="home-hero__title">{{ greeting }}</h1>
-      <p class="home-hero__lead">{{ t('home.hero.lead') }}</p>
+  <section class="home-top" data-testid="home-hero">
+    <div v-if="data" class="home-top__text">
+      <div class="home-top__date">{{ f.day(data.today) }}<template v-if="siteName"> · {{ siteName }}</template></div>
+      <h1 class="home-top__title">{{ greeting }}</h1>
     </div>
-    <div v-if="heroChips.length" class="home-hero__chips">
-      <NuxtLink v-for="c in heroChips" :key="c.key" :to="c.to" class="home-hero__chip" :data-testid="`hero-${c.key}`">
-        <strong>{{ c.value }}</strong>
-        <span>{{ t(`home.hero.${c.key}`) }}</span>
-      </NuxtLink>
+    <div class="home-top__actions">
+      <VSelect v-if="mySites.length > 1" :model-value="siteId ?? data?.siteId ?? null" :items="mySites.map((s) => ({ value: s.id, title: s.name }))" :label="t('dashboard.site')" density="compact" variant="outlined" hide-details style="max-width: 220px" data-testid="dash-site" @update:model-value="(v) => (siteId = v)" />
+      <VChip v-if="health && (health.status !== 'ok' || !health.db)" color="warning" size="small" prepend-icon="mdi-alert-outline">{{ t('home.status.degraded') }}</VChip>
+      <VBtn variant="text" prepend-icon="mdi-refresh" :loading="status === 'pending' && !!data" @click="refresh()">{{ t('actions.refresh') }}</VBtn>
+      <VBtn v-if="data && canOpenQueue" variant="outlined" color="primary" size="large" to="/queue" data-testid="home-open-queue">{{ t('home.openQueue') }}</VBtn>
+      <VBtn v-if="data && auth.can('patients.write')" color="primary" size="large" :to="{ path: '/patients', query: { new: '1' } }" data-testid="home-new-patient">{{ t('home.newPatient') }}</VBtn>
     </div>
   </section>
 
@@ -177,9 +226,31 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
   <template v-else>
     <VAlert v-if="!sections.length && !data.finance" type="info" variant="tonal" class="mb-4" :text="t('dashboard.empty')" />
 
+    <section v-if="heroFigure" class="bento" data-testid="home-bento">
+      <component :is="heroFigure.to ? NuxtLink : 'div'" v-bind="heroFigure.to ? { to: heroFigure.to } : {}" class="tile tile--navy" :class="{ 'tile--tall': heroBars.length }" :data-testid="`hero-${heroFigure.key}`">
+        <div class="tile__row">
+          <span class="tile__label">{{ t(`home.hero.${heroFigure.key}`) }}</span>
+          <HomeDeltaBadge v-if="heroFigure.delta" solid :pct="heroFigure.delta.pct" :days="heroFigure.delta.days" />
+        </div>
+        <div class="tile__giant">{{ heroFigure.value }}</div>
+        <div v-if="heroBars.length" class="bars" role="img" :aria-label="heroBarsLabel">
+          <span v-for="b in heroBars" :key="b.key" class="bars__bar" :class="{ 'bars__bar--today': b.last }" :style="{ height: `${b.h}px` }" />
+        </div>
+        <div v-if="heroBars.length" class="tile__caption">{{ heroBarsCaption }}</div>
+      </component>
+      <div v-if="stackTiles.length" class="bento__stack">
+        <NuxtLink v-for="(tile, i) in stackTiles" :key="tile.key" :to="tile.to" class="tile" :class="`tile--${STACK_TONES[i]}`" :data-testid="`hero-${tile.key}`">
+          <span class="tile__label">{{ t(`home.hero.${tile.key}`) }}</span>
+          <span class="tile__value">{{ tile.value }}</span>
+        </NuxtLink>
+      </div>
+    </section>
+
+    <HomeAttentionTile v-if="!data.finance" class="mb-4" :items="attention" />
+
     <template v-if="data.finance">
       <div class="d-flex align-center mb-2">
-        <h2 class="text-title-large font-weight-medium">{{ t('dashboard.finance.title') }}</h2>
+        <h2 class="text-title-large font-weight-bold">{{ t('dashboard.finance.title') }}</h2>
         <VSpacer />
         <VBtn variant="text" size="small" append-icon="mdi-arrow-right" to="/reports" data-testid="dash-open-reports">{{ t('dashboard.finance.openReports') }}</VBtn>
       </div>
@@ -208,8 +279,8 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
                 <NuxtLink :to="reportLink('payments')" class="dash-figure"><span class="text-body-small">{{ t('dashboard.finance.collected') }}</span><span class="text-headline-small">{{ money(data.finance.today.collectedMinor) }}</span></NuxtLink>
               </div>
               <template v-if="hasActivity">
-                <ReportsLineChart v-if="view === 'money'" :labels="trendDays" :series="moneySeries" :format="money" :axis-format="f.axisMoney" :height="240" :caption="t('dashboard.finance.trendMoney')" />
-                <ReportsColumnChart v-else :points="visitPoints" :format="f.number" :axis-format="f.axisCount" integer :height="240" :caption="t('dashboard.finance.trendVisits')" />
+                <ReportsLineChart v-if="view === 'money'" :labels="trendDays" :series="moneySeries" :format="money" :axis-format="f.axisMoney" :height="300" :caption="t('dashboard.finance.trendMoney')" />
+                <ReportsColumnChart v-else :points="visitPoints" :format="f.number" :axis-format="f.axisCount" integer :height="300" :caption="t('dashboard.finance.trendVisits')" />
               </template>
               <p v-else class="dash-empty text-body-medium text-medium-emphasis" data-testid="dash-activity-empty">{{ t('dashboard.activity.empty') }}</p>
             </VCardText>
@@ -218,14 +289,7 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 
         <VCol cols="12" lg="5">
           <div class="d-flex flex-column ga-4 h-100">
-            <div class="d-flex flex-wrap ga-4">
-              <div class="dash-mini">
-                <HomeMetricCard tone="cyan" kind="bars" :value="fmt.number(data.finance.today.visits)" :label="t('dashboard.mini.visitsToday')" :spark="visitSeries" :delta="visitDelta" :to="reportLink('visits')" data-testid="dash-mini-visits" />
-              </div>
-              <div class="dash-mini">
-                <HomeMetricCard tone="green" kind="area" :value="money(data.finance.today.collectedMinor)" :label="t('dashboard.mini.collectedToday')" :spark="collectedSeries" :delta="collectedDelta" :to="reportLink('payments')" data-testid="dash-mini-collected" />
-              </div>
-            </div>
+            <HomeAttentionTile :items="attention" />
             <VCard v-if="owed" class="flex-grow-1" data-testid="dash-owed">
               <VCardItem><VCardTitle>{{ t('dashboard.owed.title') }}</VCardTitle></VCardItem>
               <VCardText>
@@ -275,73 +339,159 @@ const reportLink = (report: string, period = 'today') => ({ path: '/reports', qu
 </template>
 
 <style scoped>
-.home-hero {
+.home-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 20px 32px;
-  margin-bottom: 24px;
-  padding: 32px 36px;
-  border-radius: 28px;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 32px;
+  margin-bottom: 20px;
+  padding: 4px 4px 0;
 }
-.home-hero__text {
+.home-top__text {
   flex: 1 1 320px;
   min-width: 0;
 }
-.home-hero__date {
+.home-top__date {
   font-size: 0.95rem;
-  font-weight: 600;
-}
-.home-hero__title {
-  margin: 6px 0 0;
-  font-size: clamp(1.9rem, 3vw, 2.6rem);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.home-top__title {
+  margin: 4px 0 0;
+  font-size: clamp(2.1rem, 4vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
-.home-hero__lead {
-  margin: 10px 0 0;
-  font-size: 1.1rem;
-  line-height: 1.45;
-}
-.home-hero__chips {
+.home-top__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin-inline-start: auto;
 }
-.home-hero__chip {
-  min-width: 112px;
-  padding: 12px 18px;
-  border-radius: 18px;
-  background: rgb(var(--v-theme-surface));
+/* The first row of tiles: one big navy tile and a stack of tinted tiles beside it. */
+.bento {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.bento__stack {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.tile {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 22px 26px;
+  border: 1px solid transparent;
+  border-radius: 28px;
   color: rgb(var(--v-theme-on-surface));
   text-decoration: none;
 }
-.home-hero__chip strong {
-  display: block;
-  font-size: 1.9rem;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.home-hero__chip span {
-  font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-.home-hero__chip:hover {
+.tile:hover {
   box-shadow: var(--ucms-pop-shadow);
 }
-.home-hero__chip:focus-visible {
-  outline: 3px solid rgb(var(--v-theme-surface));
-  outline-offset: 2px;
+.tile:focus-visible {
+  outline: 3px solid rgb(var(--v-theme-primary));
+  outline-offset: 3px;
+}
+.bento__stack .tile {
+  flex: 1 1 0;
+  min-height: 104px;
+}
+.tile__label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tile__value {
+  font-size: clamp(2.1rem, 3.4vw, 2.9rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.tile--sun {
+  background: rgb(var(--v-theme-highlight));
+  color: rgb(var(--v-theme-on-highlight));
+}
+.tile--mint {
+  background: rgb(var(--v-theme-tone-green-surface));
+  color: rgb(var(--v-theme-tone-green));
+}
+.tile--plain {
+  border-color: rgba(var(--v-border-color), var(--v-border-opacity));
+  background: rgb(var(--v-theme-surface));
+}
+/* The big tile is navy with white text in both colour modes (a lighter navy in the dark, like the patient band). */
+.tile--navy {
+  flex: 2.2 1 460px;
+  gap: 18px;
+  min-height: 220px;
+  padding: 32px;
+  border-radius: 32px;
+  background: rgb(var(--v-theme-clinical-patient-band));
+  color: #fff;
+}
+.tile--tall {
+  min-height: 340px;
+}
+.tile--navy .tile__label {
+  color: #c9d3e8;
+}
+.tile__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tile__giant {
+  font-size: clamp(4.5rem, 9vw, 8rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.tile__caption {
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: #c9d3e8;
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 96px;
+  margin-top: auto;
+}
+.bars__bar {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 8px;
+  background: #5b79b8;
+}
+.bars__bar--today {
+  background: rgb(var(--v-theme-highlight));
 }
 .dash-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 12px;
 }
 .dash-figure {
@@ -358,10 +508,6 @@ a.dash-figure:hover .text-headline-small {
 .dash-empty {
   padding: 32px 0 24px;
   text-align: center;
-}
-.dash-mini {
-  flex: 1 1 200px;
-  min-width: 0;
 }
 .dash-money {
   overflow-wrap: anywhere;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The UCMS mark: a plus on a rounded brand-colour square (the UCMS mark of the Sky look). Decorative; the name sits beside it. */
+/** The UCMS mark: a sunflower plus on a navy disc (the UCMS mark of the Bento look). Decorative; the name sits beside it. */
 withDefaults(defineProps<{ size?: number }>(), { size: 40 });
 </script>
 
@@ -14,8 +14,10 @@ withDefaults(defineProps<{ size?: number }>(), { size: 40 });
   display: inline-grid;
   place-items: center;
   flex: none;
-  border-radius: 33%;
-  background: rgb(var(--v-theme-primary));
-  color: rgb(var(--v-theme-on-primary));
+  border-radius: 50%;
+  /* Navy and sunflower in both colour modes: the ring keeps the disc visible on the dark page. */
+  background: rgb(var(--v-theme-on-highlight));
+  color: rgb(var(--v-theme-highlight));
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-highlight), 0.3);
 }
 </style>

@@ -12,7 +12,9 @@ const q = ref(typeof route.query.q === 'string' ? route.query.q : '');
 const rows = ref<PatientSummary[]>([]);
 const loading = ref(false);
 const searched = ref(false);
-const register = ref(false);
+// Home's "New patient" shortcut arrives as /patients?new=1.
+const register = ref(route.query.new === '1' && auth.can('patients.write'));
+watch(register, (open) => { if (!open && route.query.new) void navigateTo({ query: { ...route.query, new: undefined } }, { replace: true }); });
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 
