@@ -5,12 +5,52 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1427 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **204/204** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1427 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **205/205** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
 > 1. Versi dokumen ini sebelumnya (dan komentar di tiket `hnv`) menyebut "CI `pnpm typecheck` root merah". Itu tidak tepat: CI waktu itu **hanya** menjalankan typecheck API. Typecheck web memang merah, tetapi hanya terlihat saat dijalankan lokal. Kini CI menjalankan keduanya, 0 error. Komentar di `hnv` sudah dikoreksi.
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
+
+---
+
+## 0u. Tampilan "Bento", arah E, diterapkan ke aplikasi — 14 Nov
+
+**Keputusan PO (Firman, 14 Nov):** "berikan ide design UI lagi dan berikan 3 design UI lain untuk saya pilih", lalu "Saya pilih desain E, terapkan ke aplikasi". Mockup: kanvas artifak "UCMS UI Redesign – 3 New Directions" (E Bento, F Workspace, G Journey; dua layar masing-masing: Home dan Pasien). Menggantikan tampilan "Sky" (§0r).
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Hanya tampilan, ditambah dua hal kecil.** Menu, alur, izin, dan API tidak berubah. Tambahan: (1) pintasan "New patient" di Home membuka dialog pendaftaran lewat `/patients?new=1` (hanya bila boleh `patients.write`); (2) pilihan bahasa pindah ke menu akun (dulu tombol EN / ⓟⓢ di top bar).
+- **Navigasi atas menggantikan sidebar.** Di layar 1280 px ke atas: bar pil putih melayang dan menempel di atas; isinya merek, bagian harian sebagai pil (Home, Setup bila perlu, Patients, Appointments, Queue, Consultations, Pharmacy, Cashier, Reports; yang aktif berwarna navy), menu "Clinic" dan "Settings" (semua menu lain, difilter izin persis seperti sidebar lama), pencarian pasien (popover; Enter membuka daftar pasien), notifikasi, saklar terang/gelap, menu akun (akun, bahasa, keluar). Bar membungkus ke baris kedua, tidak memotong, bila bahasa yang lebih panjang (pseudo-locale) butuh tempat. Di bawah 1280 px daftar yang sama (berkelompok) ada di drawer. **Rail Patient Shell (OD-21) hilang** karena tidak ada lagi sidebar; band pasien dan tabnya tetap.
+- **"Receivables" pindah ke menu "Clinic"** (di sidebar lama ia salah satu item Front desk): 9 pil + 2 menu sudah hampir tidak muat di 1440 px. Halaman dan izinnya sama.
+- **Warna.** Navy `#0F1F3D` (merek), kuning bunga matahari `#FFD34E` (satu-satunya aksen terang), mint `#BFEBD7`, coral `#FFE1D9`, halaman `#F1F3F8`. Disesuaikan agar lolos AA: `error` `#A8201A` (mockup `#B42318`; label "allergy" tetap `#B42318`, putih di atasnya 6,6:1), `success` `#0A6136`, `clinical-alert` `#7A4500`. **Mode gelap:** merek menjadi kuning (navy hilang di latar navy); tile identitas pasien dan tile utama Home memakai navy yang lebih terang `#1B2D52`. Mode gelap tetap opt-in.
+- **Font Manrope** (`@fontsource-variable/manrope`, tanpa CDN) menggantikan **DM Sans dan Inter** sekaligus: Manrope mencakup Latin, Latin Extended, Cyrillic, Greek, dan Vietnam, jadi cadangan Inter tak diperlukan lagi (kedua paket dilepas dari `package.json`).
+- **Home hanya angka, tanpa nama pasien.** Daftar antrean di mockup (nama pasien) **tidak** dibuat: Home sengaja hanya menampilkan hitungan (tiap kartu membuka daftar kerjanya). Ubin besar navy = angka utama (kunjungan hari ini + batang 14 hari + lencana perubahan bagi peran yang melihat angka klinik; bila tidak, angka pertama peran itu: kunjungan saya / menunggu / perlu diserahkan / perlu ditagih); sampai tiga ubin berwarna di sampingnya = yang menunggu pemanggil (kuning, mint, putih; angka utama tidak diulang; "collected today" tampil sebagai uang); ubin koral "Needs attention" memuat hanya yang di atas nol (bagan belum ditandatangani, batch kedaluwarsa / hampir kedaluwarsa / stok rendah, tidak datang, saldo belum lunas), masing-masing dengan tautan ke daftar kerjanya, atau berkata bahwa tidak ada yang perlu perhatian. Dua kartu "hari ini" kecil (`MetricCard`) dibuang karena angkanya kini ada di ubin utama; komponennya dihapus.
+- **Band pasien: dua ubin.** Ubin identitas navy (avatar kuning, nama, fakta sebagai pil, tombol layar itu) di samping ubin alergi. Ubin alergi **merah dan memuat tiap alergi aktif dengan tingkat keparahannya** + "Review before prescribing"; tiga keadaan lain tetap ubin tersendiri: tidak ada alergi diketahui (hijau muda), tidak ada yang aktif (putih), belum pernah ditanya (kuning). Keadaan selalu dinyatakan dengan kata dan ikon, tidak dengan warna saja; peran tanpa akses klinis tetap tanpa ubin. Komponen `AllergyPill` dihapus (diganti ubin). Tombol layar di dalam ubin navy (mis. "Book appointment", "Check in") menjadi garis putih; tombol utama menjadi kuning.
+- Tab di luar band pasien (mis. Pharmacy) tetap bergaya garis bawah (sama seperti di §0r).
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Tema** | `theme/ucms-theme.ts`: palet terang dan gelap Bento, token baru `highlight` / `on-highlight`, `sidebar` kini warna drawer, token `tone-*` dan klinis disesuaikan (semua lolos AA); `clinical-patient-band` kini navy (teks putih) |
+| **Gaya global** | `assets/styles/main.scss`, `vuetify-settings.scss` (sudut 28 / 20 px), `plugins/vuetify.ts`, `nuxt.config.ts` (font, warna manifest PWA): kartu datar berbingkai tipis, tombol pil dengan label tebal, bar atas, pil navigasi, menu sebagai ubin, drawer, tab pil |
+| **Shell** | `layouts/default.vue` (bar atas + drawer + menu akun), `layouts/auth.vue` (judul tebal), `components/BrandMark.vue` (cakram navy, plus kuning) |
+| **Home** | `pages/index.vue` (baris sapaan, ubin utama, tumpukan ubin, ubin perhatian), `components/home/AttentionTile.vue` (baru), `KpiCard.vue` (sudut 28 px, angka 800), `DeltaBadge.vue` (varian `solid` di atas navy) |
+| **Pasien** | `components/clinical/PatientHeader.vue` (dua ubin + tab pil di luar kartu); header faktur memakai kelas `patient-band` yang sama |
+| **Lain-lain** | `pages/patients/index.vue` (`?new=1`); i18n `nav.language`, `home.openQueue`, `home.newPatient`, `home.hero.*`, `home.attention.*`, `clinical.allergy.reviewBeforePrescribing` (+ pseudo); kunci `home.hero.lead` dibuang |
+| **Uji** | `test/theme-contrast.spec.ts` 58 uji (drawer, tinta di atas kuning, putih di atas band pasien, semua pasangan lain dari §0r tetap). Web 205/205 |
+
+### Cek
+- Web: 205/205 uji, typecheck 0 error TS (pesan `ERR_PACKAGE_PATH_NOT_EXPORTED` dari vue-router hanya peringatan), pseudo-locale `--check`, `pnpm check:tenant-rules` bersih. Suite API tidak dijalankan ulang: API tidak disentuh.
+- Browser (API lokal dengan data seed `scripts/seed-master-data.mjs`; akun admin dan dokter), tanpa error konsol dan tanpa overflow horizontal di semua yang dijalankan. **Dilihat langsung di tangkapan layar:** Home admin (terang dan gelap 1440 px; terang 1024 dan 390 px; pseudo-locale 1280 px), Home dokter (gelap), pasien (terang dan gelap 1440 px, terang 390 px), konsultasi (terang), layar masuk, daftar pasien, farmasi, menu "Clinic", popover cari, drawer 1024 px, menu akun beserta pergantian ke pseudo-locale. **Hanya dijalankan, tidak dilihat:** antrean, kasir, laporan, pengaturan bahasa, konsultasi gelap, pasien gelap 390 px. **Angka dashboard pada beberapa tangkapan Home (grafik, tiga ubin, ubin perhatian) disuntikkan di browser uji** lewat respons `/v1/dashboard` sintetis (server dev hanya berisi satu klinik tanpa aktivitas); ubin alergi merah ditangkap dengan alergi asli (dokter) dan dengan respons pasien sintetis.
+
+### Review independen
+Subagent baru meninjau diff tanpa kesimpulan saya. Hasilnya dicatat di bawah setelah selesai.
+
+### Belum termasuk
+- Daftar antrean bernama di Home (sengaja: Home hanya berisi hitungan).
+- Safari/Firefox dan pembaca layar belum dicek; layar yang butuh data yang tidak ada di seed (faktur dengan pembayaran, laporan berisi angka asli, resep dengan alergi cocok) tidak semuanya dilihat dengan gaya baru.
+- Tab di luar band pasien tetap garis bawah; grafik laporan memakai warna seri biru/oranye yang sudah ada.
+- Arah F (Workspace) dan G (Journey) tidak dipakai; mockupnya tetap di kanvas.
 
 ---
 
@@ -920,7 +960,7 @@ cd "D:\SOURCE CODE\UCMS"
 pnpm install                       # tidak ada dependensi baru
 pnpm db:migrate                    # ... 0013 (pelengkap P0), 0014 (code set bawaan) + memuat ICD-10 WHO & ICD-10-CM (±6 detik, sekali)
 pnpm --filter @ucms/api test       # harus 1406/1406
-pnpm --filter @ucms/web test       # harus 204/204
+pnpm --filter @ucms/web test       # harus 205/205
 pnpm typecheck                     # API + web, 0 error
 pnpm dev:api  &  pnpm dev:web      # :3001 / :3000
 ```
