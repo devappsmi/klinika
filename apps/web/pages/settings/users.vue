@@ -20,7 +20,9 @@ const error = ref<string | null>(null);
 const issued = ref<{ email: string; temporaryPassword: string } | null>(null);
 // The same dialog shows the temporary password of a new account and of a reset; only its sentence differs.
 const issuedKind = ref<'created' | 'reset'>('created');
+// The target stays set while the dialog fades out, so its text does not empty itself on the way.
 const resetTarget = ref<UserRow | null>(null);
+const resetOpen = ref(false);
 const resetBusy = ref(false);
 const resetError = ref<string | null>(null);
 const snackbar = ref<string | null>(null);
@@ -85,6 +87,7 @@ async function action(u: UserRow, kind: 'unlock' | 'mfa-reset' | 'revoke-session
 function openReset(u: UserRow) {
   resetTarget.value = u;
   resetError.value = null;
+  resetOpen.value = true;
 }
 async function confirmReset() {
   const u = resetTarget.value;
@@ -95,7 +98,7 @@ async function confirmReset() {
     const r = await apiCall<{ temporaryPassword: string }>(`/v1/users/${u.id}/password/reset`, { method: 'POST' });
     issuedKind.value = 'reset';
     issued.value = { email: u.email, temporaryPassword: r.temporaryPassword };
-    resetTarget.value = null;
+    resetOpen.value = false;
     await refresh();
   } catch (e) {
     resetError.value = describe(e as ApiError, 'reset');
@@ -128,10 +131,15 @@ async function copyTemporary() {
     ok = false;
   }
   if (!ok) {
+    // Fixed at the top left so that selecting it cannot scroll the page; focus goes back where it was (a keyboard
+    // user in the dialog must not fall to the page body).
+    const previous = document.activeElement as HTMLElement | null;
     const box = document.createElement('textarea');
     box.value = text;
     box.setAttribute('readonly', '');
     box.style.position = 'fixed';
+    box.style.top = '0';
+    box.style.left = '0';
     box.style.opacity = '0';
     document.body.appendChild(box);
     box.select();
@@ -141,6 +149,7 @@ async function copyTemporary() {
       ok = false;
     }
     box.remove();
+    previous?.focus?.();
   }
   snackbar.value = t(ok ? 'users.copied' : 'users.copyFailed');
 }
@@ -200,7 +209,7 @@ async function copyTemporary() {
     </VCard>
   </VDialog>
 
-  <VDialog :model-value="Boolean(resetTarget)" max-width="520" @update:model-value="(v) => { if (!v && !resetBusy) resetTarget = null; }">
+  <VDialog :model-value="resetOpen" max-width="520" @update:model-value="(v) => { if (!v && !resetBusy) resetOpen = false; }">
     <VCard>
       <VCardTitle>{{ t('users.resetPasswordTitle') }}</VCardTitle>
       <VCardText>
@@ -209,7 +218,7 @@ async function copyTemporary() {
       </VCardText>
       <VCardActions>
         <VSpacer />
-        <VBtn variant="text" :disabled="resetBusy" @click="resetTarget = null">{{ t('actions.cancel') }}</VBtn>
+        <VBtn variant="text" :disabled="resetBusy" @click="resetOpen = false">{{ t('actions.cancel') }}</VBtn>
         <VBtn color="error" :loading="resetBusy" data-testid="reset-password-confirm" @click="confirmReset">{{ t('users.resetPassword') }}</VBtn>
       </VCardActions>
     </VCard>

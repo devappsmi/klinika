@@ -8,7 +8,7 @@ export const en: MessageCatalog = {
   'email.password_changed.text': 'Hello {displayName},\n\nYour password was just changed and all other sessions were signed out. If this was not you, contact your Clinic Administrator immediately.',
   'email.password_reset_by_admin.subject': 'Your UCMS password was reset by an administrator',
   'email.password_reset_by_admin.text':
-    'Hello {displayName},\n\n{by} reset the password of your UCMS account and signed you out everywhere. They will give you a temporary password; you will choose your own at your next sign-in. If you did not expect this, contact your Clinic Administrator.',
+    'Hello {displayName},\n\n{by} reset the password of your UCMS account and signed you out everywhere. They will give you a temporary password; you will choose your own at your next sign-in. If you did not expect this, tell the clinic manager or owner right away.',
   'email.mfa_reset.subject': 'Two-factor authentication was reset on your account',
   'email.mfa_reset.text': 'Hello {displayName},\n\n{by} reset two-factor authentication on your UCMS account. You will be asked to set it up again at your next sign-in.',
   'email.account_invited.subject': 'You have been given access to UCMS',

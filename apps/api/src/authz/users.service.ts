@@ -3,10 +3,11 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
 import { randomToken } from '../auth/crypto.js';
 import { MailerService } from '../auth/mailer.service.js';
+import { RateLimiter } from '../auth/rate-limiter.js';
 import { PasswordService } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
-import { appUser, authToken, mfaRecoveryCode, role, rolePermission, site, userRole } from '../db/schema.js';
+import { appUser, authToken, breakGlassSession, mfaRecoveryCode, organization, role, rolePermission, site, userRole } from '../db/schema.js';
 import { TenantContext } from '../tenant/tenant-context.js';
 import { PRIVILEGED_PERMISSIONS, type Permission } from './permissions.js';
 
@@ -15,6 +16,9 @@ export interface RoleAssignment {
   roleId: string;
   siteId: string | null;
 }
+
+/** A one-time password an administrator hands over: 21 URL-safe characters from the CSPRNG (about 120 bits). */
+const newTemporaryPassword = () => `${randomToken(9)}-${randomToken(6)}`;
 
 function normalizeAssignments(input: { roleIds?: string[]; assignments?: RoleAssignment[] }): RoleAssignment[] {
   const list = input.assignments ?? (input.roleIds ?? []).map((roleId) => ({ roleId, siteId: null }));
@@ -55,6 +59,7 @@ export class UsersService {
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(MailerService) private readonly mailer: MailerService,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
   ) {}
 
   async list(): Promise<UserView[]> {
@@ -80,7 +85,7 @@ export class UsersService {
       const dup = await tx.select({ id: appUser.id }).from(appUser).where(eq(appUser.email, input.email)).limit(1);
       if (dup.length) throw new ConflictException({ code: 'EMAIL_EXISTS', message: 'A user with this e-mail already exists' });
 
-      const temporaryPassword = `${randomToken(9)}-${randomToken(6)}`;
+      const temporaryPassword = newTemporaryPassword();
       const [created] = await tx
         .insert(appUser)
         .values({
@@ -148,38 +153,54 @@ export class UsersService {
   /**
    * Admin password reset: a new temporary password, shown once to the administrator, who hands it to the user.
    *   - never for yourself (your own password: /v1/auth/password/change) and never for a disabled account;
-   *   - anti-escalation, like granting a role: the actor must hold every ADMINISTRATIVE permission the target holds
-   *     through their roles, or a delegated user manager could take over an administrator's account;
-   *   - the user must choose their own password at the next sign-in, every session ends, a lock is lifted and an
-   *     open "forgot password" link dies with it;
-   *   - the user is told by e-mail that it happened (never the password); audited (never the password either).
+   *   - anti-escalation, like granting a role, and scope-aware: for every ADMINISTRATIVE permission the target holds
+   *     (in a role for the whole clinic or for one site) the actor must hold it for at least that scope, or a delegated
+   *     user manager could take over an administrator's account (or a branch manager a head-office one);
+   *   - the target row is locked, so two resets, or a reset and the user's own sign-in or password change, never interleave;
+   *   - the user must choose their own password at the next sign-in, every session and any open emergency access ends,
+   *     a lock is lifted (also the per-account sign-in counter), and an open "forgot password" link or pending
+   *     two-factor challenge dies with it;
+   *   - the user is told by e-mail that it happened (never the password); audited with the target's roles (never the password).
+   * Known and accepted: whoever knows the temporary password can sign in as the user (and then pick their own
+   * password) — administrators do not hold clinical permissions by design, so this is a decision for the PO, see status log §0v.
    */
   async resetPassword(id: string): Promise<{ temporaryPassword: string; user: UserView }> {
     const actor = this.ctx.requirePrincipal();
     if (id === actor.userId) throw new ForbiddenException({ code: 'SELF_MODIFICATION', message: 'Use your account page to change your own password' });
     return this.db.withTenant(async (tx) => {
-      const target = await this.mustFind(tx, id);
+      const [target] = await tx.select().from(appUser).where(eq(appUser.id, id)).limit(1).for('update');
+      if (!target) throw new NotFoundException({ code: 'USER_NOT_FOUND' });
       if (target.status !== 'active') throw new ConflictException({ code: 'USER_DISABLED', message: 'Enable the account before resetting its password' });
-      const perms = await tx
-        .select({ p: rolePermission.permission })
-        .from(userRole)
-        .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
-        .where(eq(userRole.userId, id));
-      const missing = [...new Set(perms.map((x) => x.p))].filter((p) => PRIVILEGED_PERMISSIONS.has(p as Permission) && !actor.permissions.has(p));
+      const missing = await this.uncoveredPrivileges(tx, actor.userId, id);
       if (missing.length) {
         // Detached: the exception below rolls this transaction back, the audit row must survive.
         await this.audit.recordDetached({ action: 'authz.escalation_blocked', category: 'authz', outcome: 'denied', resourceType: 'user', resourceId: id, metadata: { missing, reason: 'password_reset' } });
         throw new ForbiddenException({ code: 'ESCALATION_BLOCKED', message: 'You cannot reset the password of a user who holds administrative permissions you do not hold', missing });
       }
-      const temporaryPassword = `${randomToken(9)}-${randomToken(6)}`;
+      const temporaryPassword = newTemporaryPassword();
       await tx
         .update(appUser)
         .set({ passwordHash: await this.passwords.hash(temporaryPassword), passwordChangedAt: new Date(), mustChangePassword: true, lockedUntil: null, failedLoginCount: 0, failedLoginWindowStart: null })
         .where(eq(appUser.id, id));
-      await tx.update(authToken).set({ usedAt: new Date() }).where(and(eq(authToken.userId, id), eq(authToken.purpose, 'password_reset'), isNull(authToken.usedAt)));
+      // One live way in only: a reset link or a two-factor challenge issued before the reset must not outlive it.
+      await tx.update(authToken).set({ usedAt: new Date() }).where(and(eq(authToken.userId, id), inArray(authToken.purpose, ['password_reset', 'mfa_challenge']), isNull(authToken.usedAt)));
       const sessionsRevoked = await this.sessions.revokeAllForUser(tx, id, actor.userId, 'password_reset_by_admin');
+      // An open emergency-access window is attached to the next principal of that user: it ends too.
+      const emergencyEnded = await tx
+        .update(breakGlassSession)
+        .set({ endedAt: new Date(), endedBy: actor.userId })
+        .where(and(eq(breakGlassSession.userId, id), isNull(breakGlassSession.endedAt)))
+        .returning({ id: breakGlassSession.id });
+      await this.forgetLoginAttempts(tx, target.email);
+      const roleKeys = (await tx.select({ key: role.key }).from(userRole).innerJoin(role, eq(role.id, userRole.roleId)).where(eq(userRole.userId, id))).map((r) => r.key);
       await this.mailer.queue(tx, { to: target.email, template: 'password_reset_by_admin', data: { displayName: target.displayName, by: actor.displayName } });
-      await this.audit.record(tx, { action: 'auth.password.reset_by_admin', category: 'auth', resourceType: 'user', resourceId: id, metadata: { sessionsRevoked, wasLocked: target.lockedUntil !== null && target.lockedUntil > new Date() } });
+      await this.audit.record(tx, {
+        action: 'auth.password.reset_by_admin',
+        category: 'auth',
+        resourceType: 'user',
+        resourceId: id,
+        metadata: { sessionsRevoked, emergencyAccessEnded: emergencyEnded.length, wasLocked: target.lockedUntil !== null && target.lockedUntil > new Date(), targetRoles: [...new Set(roleKeys)] },
+      });
       return { temporaryPassword, user: await this.view(tx, await this.mustFind(tx, id)) };
     });
   }
@@ -196,13 +217,42 @@ export class UsersService {
 
   async unlock(id: string): Promise<void> {
     await this.db.withTenant(async (tx) => {
-      await this.mustFind(tx, id);
+      const u = await this.mustFind(tx, id);
       await tx.update(appUser).set({ lockedUntil: null, failedLoginCount: 0, failedLoginWindowStart: null }).where(eq(appUser.id, id));
+      await this.forgetLoginAttempts(tx, u.email);
       await this.audit.record(tx, { action: 'auth.account.unlocked', category: 'auth', resourceType: 'user', resourceId: id });
     });
   }
 
   // ---- helpers ---------------------------------------------------------------
+
+  /**
+   * The sign-in limiter counts every attempt of an account (10 per 15 minutes), not only failures: a user locked out
+   * after guessing would otherwise be refused with 429 right after the administrator unlocked or reset the account.
+   * The keys are the guard's own: `login:acct:<clinic slug, or "-" on a single-clinic server>:<e-mail>`.
+   */
+  private async forgetLoginAttempts(tx: Tx, email: string): Promise<void> {
+    const [org] = await tx.select({ slug: organization.slug }).from(organization).limit(1);
+    const e = email.trim().toLowerCase();
+    for (const slug of [org?.slug.toLowerCase(), '-']) if (slug) this.limiter.reset(`login:acct:${slug}:${e}`);
+  }
+
+  /**
+   * ADMINISTRATIVE permissions the target holds that the actor does not hold for at least the same scope: a grant of the
+   * whole clinic needs the actor's whole-clinic grant; a grant for one site is covered by a whole-clinic grant or by the
+   * actor's grant for that same site. Read from the roles, not from the session's union of all assignments.
+   */
+  private async uncoveredPrivileges(tx: Tx, actorId: string, targetId: string): Promise<string[]> {
+    const grants = async (userId: string) =>
+      (await tx.select({ p: rolePermission.permission, siteId: userRole.siteId }).from(userRole).innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId)).where(eq(userRole.userId, userId))).filter((g) =>
+        PRIVILEGED_PERMISSIONS.has(g.p as Permission),
+      );
+    const mine = await grants(actorId);
+    const wholeClinic = new Set(mine.filter((g) => g.siteId === null).map((g) => g.p));
+    const perSite = new Set(mine.filter((g) => g.siteId !== null).map((g) => `${g.siteId}:${g.p}`));
+    const covered = (g: { p: string; siteId: string | null }) => wholeClinic.has(g.p) || (g.siteId !== null && perSite.has(`${g.siteId}:${g.p}`));
+    return [...new Set((await grants(targetId)).filter((g) => !covered(g)).map((g) => g.p))];
+  }
 
   /** Site-restricted assignments must point at sites of this organization (RLS makes foreign ids invisible → 400). */
   private async assertSites(tx: Tx, assignments: RoleAssignment[]): Promise<void> {
