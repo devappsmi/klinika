@@ -5,12 +5,50 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1427 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **205/205** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1439 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov) + 12 uji reset password admin (15 Nov: 7 khusus + 5 sapuan harness); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **205/205** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
 > 1. Versi dokumen ini sebelumnya (dan komentar di tiket `hnv`) menyebut "CI `pnpm typecheck` root merah". Itu tidak tepat: CI waktu itu **hanya** menjalankan typecheck API. Typecheck web memang merah, tetapi hanya terlihat saat dijalankan lokal. Kini CI menjalankan keduanya, 0 error. Komentar di `hnv` sudah dikoreksi.
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
+
+---
+
+## 0v. Admin mereset password user lain — 15 Nov
+
+**Permintaan PO (Firman, 15 Nov):** "bagaimana cara administrator reset password nya user?" lalu "buat perubahan agar administrator bisa reset password user lain". Sebelumnya hanya user sendiri yang bisa (*Forgot your password?*); menu Users hanya punya Edit, Unlock, Reset two-factor, dan Sign out everywhere.
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Password sementara, bukan tautan.** Seperti saat akun dibuat: password acak baru (CSPRNG dan format yang sama dengan `create`) tampil **sekali** di respons; admin menyerahkannya; user wajib memilih sendiri saat login berikutnya (`mustChangePassword`, alur yang sudah ada). Alasan: server development belum punya SMTP, jadi tautan lewat e-mail tidak bisa dipakai.
+- **Efek satu transaksi:** hash baru dan `passwordChangedAt`; semua sesi user dicabut (`password_reset_by_admin`); kunci dan penghitung gagal-login dibuka; token *forgot password* yang masih terbuka dimatikan (tak ada yang bisa memilih password di belakang admin); e-mail pemberitahuan ke user (template baru `password_reset_by_admin`, **tanpa** passwordnya); audit `auth.password.reset_by_admin` (admin pelaku, jumlah sesi yang dicabut, apakah akun sedang terkunci). Password tidak pernah masuk audit maupun e-mail.
+- **Ditolak:** akun sendiri (403 `SELF_MODIFICATION`; pakai halaman akun), akun nonaktif (409 `USER_DISABLED`; aktifkan dulu), user klinik lain (404 lewat RLS), id tidak valid (400).
+- **Anti-eskalasi, seperti memberi peran:** pelaku harus memegang setiap izin administratif (`PRIVILEGED_PERMISSIONS`) yang dipegang target lewat perannya; bila tidak, 403 `ESCALATION_BLOCKED` dan audit `authz.escalation_blocked`. Tanpa ini, pemegang peran "kelola user" saja bisa mereset password Clinic Administrator lalu masuk sebagai dia. Clinic Administrator memegang semua izin itu, jadi bisa mereset siapa pun selain dirinya.
+- **MFA tidak ikut direset:** target tetap diminta kode TOTP bila MFA aktif; reset MFA tetap aksi terpisah.
+- **Tombol salin diperbaiki.** Di dialog password sementara tombol salin memakai `navigator.clipboard`, yang tidak ada di server HTTP biasa (server development): tombol itu diam-diam tidak berbuat apa-apa. Kini ada cadangan (area teks tersembunyi + `execCommand`) dan pesan "Copied." atau "Could not copy…" menyebut hasilnya.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **API** | `POST /v1/users/:id/password/reset` (`users.manage`) di `authz.controller.ts`; `UsersService.resetPassword` di `users.service.ts`; entri registry route (membangun permintaan ke user **klinik lain** dengan sengaja) |
+| **E-mail** | template `password_reset_by_admin` (`i18n/en.ts`, `EMAIL_TEMPLATES`) |
+| **Web** | `pages/settings/users.vue`: item menu Reset password (nonaktif untuk akun sendiri dan akun nonaktif), dialog konfirmasi (penjaga kirim-ganda, galat tampil di dalam dialog), dialog password sementara dipakai bersama pembuatan akun dengan kalimat sendiri, tombol salin dengan cadangan |
+| **i18n** | `users.resetPassword*`, `users.issuedResetBody`, `users.copied`, `users.copyFailed`, `users.errors.{resetEscalation,selfPassword,disabled}` (+ pseudo) |
+| **Uji** | `test/auth/admin-password-reset.spec.ts`: 7 uji (password sementara memaksa ganti dan sesi serta password lama mati; tiap reset memberi password berbeda; audit dan e-mail tanpa password; kunci dibuka dan tautan *forgot* lama mati; ditolak untuk diri sendiri / nonaktif / tak dikenal / klinik lain / id salah; perlu `users.manage`; pengelola user terdelegasi tidak bisa mereset admin tetapi bisa mereset user operasional) + 5 uji sapuan harness untuk route barunya |
+| **Dokumen** | README (baris keputusan), `Proses-Bisnis-UCMS.md` (User & peran, Masuk & sesi), `Runbook-Deploy-VPS.md` (baris "User lupa password") |
+
+### Cek
+- API: **1439/1439 uji** (1427 + 12), typecheck 0 error, `pnpm check:tenant-rules` bersih. Zona waktu tidak diulang: tidak ada kode berbasis waktu yang diubah.
+- Web: 205/205 uji, typecheck 0 error TS, pseudo-locale `--check`.
+- Browser (server dev lokal, data seed): admin klinik → Settings → Users → ⋮ → Reset password pada satu user → konfirmasi → password sementara tampil → salin dengan `navigator.clipboard` dihapus (meniru HTTP): "Copied." → chip *Temporary password* muncul di barisnya → user masuk dengan password sementara dan diarahkan ke halaman ganti password → password lama ditolak (401); tanpa error konsol.
+
+### Review independen
+Subagent baru meninjau diff tanpa kesimpulan saya. Hasilnya dicatat di bawah setelah selesai.
+
+### Belum termasuk
+- Admin tidak bisa melihat password itu lagi (hanya sekali); bila hilang, reset ulang.
+- Password sementara tidak punya batas waktu (sama seperti akun baru).
+- Staf platform punya mekanisme sendiri (konsol platform); tidak disentuh.
+- Safari/Firefox belum dicek.
 
 ---
 
