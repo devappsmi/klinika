@@ -5,12 +5,53 @@
 | **Tanggal** | 24 Okt 2026: WS-1 pagi, WS-2 siang, WS-3 sore, WS-5 petang; staf platform, viewer audit, dan kontainer bertanda tangan malam; **irisan MVP klinis** larut malam · 25 Okt pagi: **irisan kasir & billing**, lalu **janji temu & jadwal dokter**, lalu **farmasi & stok** · 25 Okt sore: **penjamin & asuransi**, lalu **dasbor & laporan inti** · 25 Okt petang: **pelengkap P0** (consent, template dokumen, impor master data, ekspor data penuh), lalu **kit server development** (OD-14 sementara) · 26 Okt pagi: **code set bawaan** (OD-05), lisensi dibebaskan, **OD-21 resmi** · 26 Okt siang: **ekspor data penuh dimatikan**, **VPS: IP dulu, lalu domain lewat Traefik** · 26 Okt sore: **daftar klinik tanpa konfirmasi e-mail** (server development) |
 | **Dasar** | BRD v1.3 · Rencana Phase 1 (Revisi) · ADR-001 · ADR-002 · Arah-Design-UI · Function List · tiket ClickUp P1 |
 | **Lokasi kode** | `D:\SOURCE CODE\UCMS`, **376 berkas**. Isi PC diverifikasi **identik** dengan workspace lewat SHA-256 seluruh berkas (26 Okt sore; daftar tanpa e-mail: 16 berkas berubah dalam dua paket; sebelum tiap penimpaan, seluruh 376 berkas PC dicek masih sama dengan daftar sebelumnya; tidak ada berkas lebih/kurang). Daftar checksum: `_incoming\SHA256SUMS-noverify2.txt`. Paket VPS: `_incoming\ucms-deploy-20261026c.tar.gz` |
-| **Status uji** | API **1427 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **205/205** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
+| **Status uji** | API **1432 uji, semua hijau** (1406 + 4 uji `MFA=off` (4 Nov) + 17 uji `TENANCY` (14 Nov) + 5 uji administrator semua izin (15 Nov); 4 uji format IDR yang sempat merah diperbaiki di PR #5 (7 Nov)) (28 berkas: 23 pendaftaran termasuk 5 uji daftar tanpa e-mail, 5 ekspor penuh termasuk keadaan *off*, 12 code set bawaan, 9 uji impor + 8 uji unit pembaca berkas, 4 ekspor penuh, 7 consent, 5 template dokumen, 31 laporan, 23 penjamin, 37 farmasi, 24 janji temu, 31 billing, 36 aturan klinis); uji klinis + code set, laporan, billing, ekspor, dan impor (153) juga hijau dengan server `TZ=UTC` dan sesi PostgreSQL `America/Los_Angeles` · web **205/205** (G-7 + uji sumbu grafik & periode) · typecheck API **dan** web **0 error** · tenant-rules bersih · alur browser klinis **23/23**, kasir **25/25**, janji temu **15/15**, farmasi **26/26**, penjamin **34/34**, dasbor & laporan **22/22**, pelengkap P0 **23/23**, code set bawaan **19/19**, VPS lewat IP **4/4**, VPS di belakang Traefik v3.5 **11/11**, daftar tanpa e-mail **7/7**, 0 error konsol |
 | **Gerbang** | **G-1, G-2 hijau** (kini 237 route: 63 klinis, 27 billing, 15 janji temu, 15 farmasi, 19 penjamin, 4 dasbor & laporan, 13 pelengkap P0) · **G-3 dibangun** (sesi manusia belum) · **G-6 sebagian** (akses baca data klinis tercatat; ringkasan volume dan endpoint belum, lihat `hp5` di §4) · **G-7 hijau** · G-8 sebagian |
 
 > **Koreksi atas laporan sebelumnya.**
 > 1. Versi dokumen ini sebelumnya (dan komentar di tiket `hnv`) menyebut "CI `pnpm typecheck` root merah". Itu tidak tepat: CI waktu itu **hanya** menjalankan typecheck API. Typecheck web memang merah, tetapi hanya terlihat saat dijalankan lokal. Kini CI menjalankan keduanya, 0 error. Komentar di `hnv` sudah dikoreksi.
 > 2. `hp5` (log akses baca) sebelumnya ditulis "complete". Setelah dicek per AC di tiket, **belum**: endpoint belum disimpan, pencatatan belum di satu lapisan, dan baca berulang belum diringkas. Status di ClickUp kini *in progress*.
+
+---
+
+## 0w. Administrator memegang semua izin semua peran — 15 Nov
+
+**Permintaan PO (Firman, 15 Nov):** "rubah agar administrator bisa melakukan semua nya, semua fungsi di masing masing role administrator bisa lakukan". Ini **membalik** aturan awal (BRD §3.1, matriks RBAC): administrator menyiapkan klinik dan sengaja tidak memegang izin klinis, farmasi, atau kasir. Matriks RBAC di BRD v1.3 (Project "CLINIC") perlu Anda selaraskan; di repo, aturannya sekarang tercatat di sini, di README, dan di `Proses-Bisnis-UCMS.md`.
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Templat = seluruh katalog, bukan daftar tulisan tangan.** `clinic_admin` di `permissions.ts` adalah `[...PERMISSIONS]` (47 izin): izin yang ditambahkan ke katalog kelak sampai ke administrator klinik baru dengan sendirinya. **Klinik yang sudah ada** mendapat izin yang kurang dari migrasi `0015_clinic_admin_all_permissions.sql` (aditif, idempoten, tidak mencabut apa pun, memakai cara 0004: FORCE RLS diangkat selama transaksi itu lalu dipulihkan). Izin baru berikutnya butuh migrasinya sendiri; aturan itu kini aturan 12 di `CLAUDE.md`, dan uji menjaga templatnya.
+- **Yang tidak berubah:** MFA tetap wajib; batas sesi tetap 20 menit idle / 10 jam (dokter 60 menit / 14 jam: bila admin banyak bekerja sebagai klinisi, longgarkan di Roles); peran tetap bisa diedit (wajib mempertahankan `users.manage` dan `roles.manage`). Aturan anti-eskalasi saat memberi peran tetap membandingkan izin **administratif** saja; kini ia hanya menggigit untuk peran yang dibuat klinik sendiri.
+- **Home:** siapa pun yang melihat angka klinik (administrator, manajer) kini melihat antrean **klinik** pada ubin "Waiting", bukan "Waiting for me".
+
+Dampak yang perlu Anda ketahui:
+- **Administrator masuk daftar praktisi** (pilihan dokter di antrean dan janji temu), karena ia bisa menandatangani rekam medis (`clinical.finalize`). Tanpa lisensi sampai didaftarkan di Practitioners; bila penegakan lisensi praktisi diaktifkan (warn / block), administrator tanpa lisensi tidak bisa menandatangani.
+- **Isi klinis tidak lagi disamarkan di audit untuk administrator** (ia memegang `clinical.read`); tiap baca tetap tercatat (kategori *read*), termasuk membaca audit itu sendiri. Pembaca tanpa akses klinis (mis. manajer) tetap melihat nilai disamarkan.
+- **Refund:** bila administrator tidak menyebut kasir, uang keluar dari laci kasirnya sendiri (ia memegang `billing.closing`).
+- **Pemisahan tugas lewat izin hilang untuk administrator:** ia bisa mendaftarkan pasien, meresepkan, menyerahkan obat, menerima pembayaran, dan menyetujui refund. Kontrol yang berbasis data tetap berlaku (rekam medis yang ditandatangani terkunci oleh database, ledger append-only, audit).
+- **Kaitan dengan PR "reset password oleh admin" (#17):** risiko yang saya tandai di sana (administrator bisa menjadi user yang direset) tidak lagi menjadi beda hak untuk administrator, karena ia sudah memegang semua izin. Yang tersisa hanya pengelola user terdelegasi. Setelah keduanya di-merge, pemeriksaan eskalasi pada reset bisa diperketat ke **semua** izin (bukan hanya administratif) tanpa mematikan fiturnya untuk administrator.
+
+### Yang dibangun
+| Area | Isi |
+|---|---|
+| **Izin** | `apps/api/src/authz/permissions.ts`: templat `clinic_admin` = seluruh katalog; komentar `PRIVILEGED_PERMISSIONS` diperbarui |
+| **Migrasi** | `0015_clinic_admin_all_permissions.sql`: tiap peran sistem `clinic_admin` di tiap klinik mendapat izin katalog yang belum dimilikinya |
+| **Web** | `pages/index.vue`: ubin "Waiting" memakai antrean klinik bagi yang melihat angka klinik |
+| **Uji** | `test/authz/admin-all-permissions.spec.ts` (5 uji: templat memuat seluruh katalog dan semua izin peran lain; sesi administrator klinik baru memegang 47 izin dan MFA tetap wajib; **tidak ada route yang menolak administrator karena izin**; administrator mengerjakan pekerjaan peran lain: daftar pasien, antre, alergi, ambil alih kunjungan, antrean farmasi, faktur, akses darurat, dashboard dengan semua bagian; migrasi memulihkan klinik "lama" yang izin klinis dsb.-nya dicabut, tidak menambah apa pun, FORCE RLS pulih, dijalankan dua kali sama hasilnya). **Lima uji lama diubah** karena menulis aturan lama, dan kini menjaga hal yang sama dengan pelaku yang tepat: refund (pemberi izin tanpa laci kasir lewat peran khusus), penyamaran audit (pembaca = manajer; administrator melihat nilainya), siapa yang bisa menandatangani, daftar praktisi, bagian dashboard |
+| **Dokumen** | README (baris keputusan), `Proses-Bisnis-UCMS.md` (baris peran), `CLAUDE.md` (aturan 12) |
+
+### Cek
+- API: **1432/1432 uji** (1427 + 5), suite penuh dijalankan pada perubahan yang di-commit; billing, clinical, reports, dan authz juga lulus dengan proses UTC dan sesi PostgreSQL `America/Los_Angeles`; typecheck 0 error; `pnpm check:tenant-rules` bersih.
+- **Uji mutasi:** dengan daftar izin administrator yang lama dikembalikan, empat dari lima uji baru gagal (yang kelimanya menguji migrasi, tidak bergantung pada templat).
+- Web: 205/205 uji, typecheck 0 error TS, pseudo-locale `--check`.
+- Browser (server dev lokal, data seed; migrasi dijalankan pada database dev: kedua klinik demo 47 izin, FORCE RLS pulih): sebagai administrator klinik, menu memuat Consultations dan Pharmacy; layar pasien memuat semua tab dan tombol "Start consultation"; Pharmacy tidak lagi menolak ("You do not have permission" untuk pemilik sebelum ini); tanpa error konsol dan tanpa 403.
+
+### Review independen
+Subagent baru meninjau diff tanpa kesimpulan saya. Hasilnya dicatat di bawah setelah selesai.
+
+### Belum termasuk
+- Penyelarasan BRD v1.3 §3.1 (dokumen Anda).
+- Menyaring administrator dari daftar praktisi untuk klinik yang tidak ingin ia tampil (butuh pilihan di Practitioners atau mencabut `clinical.finalize` dari perannya).
+- Safari/Firefox belum dicek.
 
 ---
 
