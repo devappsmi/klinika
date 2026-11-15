@@ -1,5 +1,6 @@
 /**
- * Permission catalog and role templates (BRD v1.2 §3.1 RBAC matrix, carried into v1.3).
+ * Permission catalog and role templates (BRD v1.2 §3.1 RBAC matrix, carried into v1.3) — except the Clinic Administrator,
+ * which holds the whole catalog by decision of the PO (15 Nov 2026); the BRD matrix has not been amended.
  *
  * Permissions are stable string codes `<resource>.<action>`. The catalog is the single
  * source of truth: a permission not listed here cannot be granted (validated on write)
@@ -74,9 +75,10 @@ export function isPermission(v: string): v is Permission {
 /**
  * Administrative permissions. The anti-escalation rule (ticket hp0 AC-6) applies to these:
  * nobody may grant — directly or via a role — an administrative permission they do not hold.
- * Operational/clinical permissions are exempt on purpose: the Clinic Administrator's job is
- * to assign doctors and cashiers their powers without being a doctor or a cashier (BRD §3.1).
- * Self-modification of roles/status is blocked separately.
+ * Operational/clinical permissions are exempt on purpose: someone who may manage users or roles
+ * must be able to hand a doctor or a cashier their powers without holding them (BRD §3.1). The
+ * Clinic Administrator holds every permission since 15 Nov 2026 (PO), so the rule only bites for
+ * roles a clinic builds itself. Self-modification of roles/status is blocked separately.
  */
 export const PRIVILEGED_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   'organization.manage', 'sites.manage', 'config.manage',
@@ -107,18 +109,13 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
   {
     key: 'clinic_admin',
     name: 'Clinic Administrator',
-    description: 'Configures the clinic: users, roles, localization, regulatory parameters, tariffs, payers. MFA mandatory.',
+    description: 'Configures the clinic and can do everything every other role can do: it holds every permission of the catalog (PO decision, 15 Nov 2026). MFA mandatory.',
     mfaRequired: true,
     sessionIdleMinutes: 20,
     sessionMaxHours: 10,
-    permissions: [
-      ...READ_ORG, 'organization.manage', 'sites.manage', 'entitlements.read', 'config.read', 'config.manage',
-      'users.read', 'users.manage', 'roles.read', 'roles.manage', 'sessions.revoke',
-      'audit.read', 'breakglass.review', 'legal.read', 'legal.accept',
-      'patients.read', 'patients.write', 'appointments.read', 'appointments.manage', 'queue.manage',
-      'pharmacy.catalog', 'billing.invoice.create', 'billing.invoice.read', 'billing.void_refund.authorize',
-      'reports.full', 'data.export',
-    ],
+    // Every permission, so a permission added to the catalog later reaches the administrator of new clinics by itself
+    // (a clinic that exists already needs a migration for it, as 0015 did; test/authz/admin-all-permissions.spec.ts guards both).
+    permissions: [...PERMISSIONS],
   },
   {
     key: 'doctor',

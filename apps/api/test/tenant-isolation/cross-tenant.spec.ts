@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLE_TEMPLATES } from '../../src/authz/permissions.js';
 import { getHarness, type Harness, type Tenant } from '../support/app.js';
+import { LEGACY_ADMIN_PERMISSIONS } from '../support/legacy-admin.js';
 import { ENDPOINTS } from './registry.js';
 
 /**
@@ -8,8 +9,10 @@ import { ENDPOINTS } from './registry.js';
  * (ticket hp0 AC-5 — "berdampingan dengan harness uji dua tenant").
  *
  * For every tenant endpoint, called by whoever in the tenant HOLDS its permission (the
- * Clinic Admin, or for clinical routes the practitioner — the admin has no clinical access
- * by design, and a 403 would prove nothing about isolation):
+ * Clinic Admin for what it held until 15 Nov 2026 (it holds every permission now, but the
+ * sweep keeps the earlier choice so the cashier's, the pharmacist's and the practitioner's
+ * sessions stay covered), otherwise the cashier, the pharmacist or the practitioner — a 403
+ * would prove nothing about isolation):
  *   - as A, naming B's ids where the route takes an id → nothing of B comes back;
  *   - as B, naming A's → nothing of A;
  *   - anonymous → 401 UNAUTHENTICATED;
@@ -24,7 +27,9 @@ describe('two-tenant isolation + cross-role authorization over HTTP', () => {
 
   const sweep = ENDPOINTS.filter((e) => e.scope === 'tenant' && e.sweep !== false && e.request);
   const staffPerms = new Set(ROLE_TEMPLATES.find((t) => t.key === 'registration')!.permissions);
-  const adminPerms = new Set(ROLE_TEMPLATES.find((t) => t.key === 'clinic_admin')!.permissions);
+  // The administrator holds every permission now; the sweep keeps its earlier choice of caller (what the administrator held then),
+  // or the cashier's, pharmacist's and practitioner's sessions would never be swept.
+  const adminPerms = LEGACY_ADMIN_PERMISSIONS;
   const cashierPerms = new Set(ROLE_TEMPLATES.find((t) => t.key === 'cashier')!.permissions);
   const pharmacyPerms = new Set(ROLE_TEMPLATES.find((t) => t.key === 'pharmacy')!.permissions);
   const callerFor = (t: Tenant, ep: (typeof ENDPOINTS)[number]) =>

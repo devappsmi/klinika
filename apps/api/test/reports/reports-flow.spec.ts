@@ -502,7 +502,8 @@ describe('dashboard & core reports', () => {
       expect(await keys(t.pharmacist)).toEqual(['pharmacy']);
       expect(await keys(t.cashier)).toEqual(['cashier']);
       expect(await keys(manager)).toEqual(['finance', 'front']);
-      expect(await keys(t.admin)).toEqual(['cashier', 'finance', 'front']);
+      // The administrator holds every permission (15 Nov 2026): every role's section at once.
+      expect(await keys(t.admin)).toEqual(['cashier', 'clinical', 'finance', 'front', 'pharmacy']);
     });
 
     it('counts today\'s work without naming anyone', async () => {

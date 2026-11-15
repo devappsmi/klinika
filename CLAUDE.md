@@ -41,7 +41,7 @@ Firman's claude.ai Project "CLINIC"; ask him if you need them. ClickUp holds the
 ```
 apps/api        NestJS 11 on Fastify · Drizzle (query builder only; SQL-first migrations) · vitest
   src/db/       tenant-db.ts (THE data-access layer), migrate.ts, bootstrap.ts, codesets.ts, schema.ts
-  db/migrations 0001…0014 plain SQL, forward-only (read db/migrations/README.md)
+  db/migrations 0001…0015 plain SQL, forward-only (read db/migrations/README.md)
   db/codesets/  bundled ICD-10 WHO 2019 + ICD-10-CM 2026 (gzip TSV + manifest.json)
   test/         integration tests per area; test/support (harness), test/tenant-isolation (G-1/G-2)
 apps/web        Nuxt 4 + Vuetify 4 SPA (ssr:false) · i18n en + generated pseudo-locale · vitest
@@ -67,7 +67,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1445 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1453 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test
@@ -114,6 +114,9 @@ node apps/web/scripts/gen-pseudo.mjs            # after every en.json change (CI
 11. **Typography:** Vuetify 4 has no `text-h5`, `text-body-2`, `text-caption`, ... Use its names (`text-headline-*`,
     `text-title-*`, `text-body-small|medium|large`, `text-label-*`). The old ones still used by older screens are
     defined in `assets/styles/main.scss`; `test/typography-classes.spec.ts` fails on any other old name.
+12. **A new permission in the catalog** (`permissions.ts`): the Clinic Administrator template is the whole catalog and picks it up for
+    new clinics by itself, but a clinic that exists needs a migration granting it to its `clinic_admin` role (as `0015` did). The administrator
+    holds every permission by decision of the PO (15 Nov 2026); `test/authz/admin-all-permissions.spec.ts` fails if that stops being true.
 
 ## 6. Definition of done (the standing workflow for every change)
 
@@ -178,7 +181,7 @@ Details per slice: `docs/Fase-1-Kickoff-Kode-WS1.md` and `README.md`.
 **Open decisions** (BRD §15.2): OD-14 final cloud/region, OD-15 offline strategy, OD-16 cost ceiling per
 tenant, OD-17, OD-18 (due 20 Nov 2026); OD-01 licence model (interim: no licence keys at all).
 
-**Before any public release:** decide the policy of the administrator password reset (status log §0v: an administrator can become the user they reset; options a/b/c there), G-1…G-9 green, `DATA_EXPORT=on`, final ToS/DPA (`LEGAL_ALLOW_DRAFT=off`),
+**Before any public release:** the Clinic Administrator holds every permission (PO, 15 Nov 2026), so an administrator who resets a password (status log §0v) can act as that user — only a delegated user manager is stopped by the reset's anti-escalation check (tighten it to all permissions, not only the administrative ones, if wanted) — and with `MFA=off` a password alone reaches everything, so `MFA=on` matters more than before; G-1…G-9 green, `DATA_EXPORT=on`, final ToS/DPA (`LEGAL_ALLOW_DRAFT=off`),
 `SIGNUP_EMAIL_VERIFICATION=on` with SMTP, WHO licence for ICD-10 (licensing@who.int), penetration test,
 RPO/RTO measured from restore drills.
 

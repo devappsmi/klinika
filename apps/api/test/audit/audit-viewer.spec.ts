@@ -58,11 +58,14 @@ describe('audit log viewer (WS-4, hpf)', () => {
   });
 
   it('keyset pagination walks every row exactly once', async () => {
-    const all = (await get('/v1/audit-events?limit=500')).json() as { id: string }[];
+    // Category `change`: the administrator holds clinical.read, so a page that hands out clinical values records a read of its own
+    // (category `read`, audit.clinical_viewed). That row would join the very list being walked; the changes are a fixed set.
+    const all = (await get('/v1/audit-events?category=change&limit=500')).json() as { id: string }[];
+    expect(all.length).toBeGreaterThan(7); // more than one page
     const seen: string[] = [];
     let cursor: string | undefined;
     for (let i = 0; i < 100; i++) {
-      const r = await get(`/v1/audit-events?limit=7${cursor ? `&before=${cursor}` : ''}`);
+      const r = await get(`/v1/audit-events?category=change&limit=7${cursor ? `&before=${cursor}` : ''}`);
       seen.push(...(r.json() as { id: string }[]).map((x) => x.id));
       cursor = r.headers['x-next-cursor'] as string | undefined;
       if (!cursor) break;

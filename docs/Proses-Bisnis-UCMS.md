@@ -120,7 +120,7 @@ Setiap klinik baru mendapat tujuh peran. Admin klinik boleh mengubah izin salina
 
 | Peran | Pekerjaan utama di aplikasi |
 |---|---|
-| **Clinic Administrator** | Menyiapkan klinik: profil & site, user & peran, konfigurasi, layanan & tarif, penjamin, katalog obat, impor data, audit, laporan penuh. Wajib MFA (bila `MFA=on`). **Tidak membaca isi klinis** |
+| **Clinic Administrator** | Menyiapkan klinik: profil & site, user & peran, konfigurasi, layanan & tarif, penjamin, katalog obat, impor data, audit, laporan penuh. Wajib MFA (bila `MFA=on`). **Memegang semua izin semua peran** (keputusan PO 15 Nov 2026): selain menyiapkan klinik, bisa mengerjakan fungsi resepsionis, perawat, dokter, farmasi, kasir, dan manajer, termasuk membaca dan menulis isi klinis (tiap baca tetap tercatat di audit, kategori *read*); batas sesi tetap 20 menit idle. Penegakan lisensi praktisi bawaan *off*: admin menandatangani tanpa entri di Practitioners; pada *warn* rekam medis tetap ditandatangani dengan peringatan; hanya pada *block* admin perlu didaftarkan di Practitioners dengan lisensi yang berlaku |
 | **Doctor / Practitioner** | Pemeriksaan, diagnosis, tindakan, resep, tanda tangan rekam medis, koreksi/adendum, jadwal sendiri, laporan aktivitas sendiri, akses darurat |
 | **Nurse / Medical Assistant** | Triase, tanda vital, bagian rekam medis yang diizinkan, akses darurat |
 | **Registration / Receptionist** | Pendaftaran pasien, janji temu, antrean |
@@ -425,7 +425,7 @@ Aturan penting:
 | Proses | Isi |
 |---|---|
 | **Jejak audit** | Setiap perubahan tercatat dalam transaksi yang sama (siapa, kapan, sebelum/sesudah); pembacaan rekam medis tercatat (kategori *read*). Audit tidak bisa diubah atau dihapus. Menu **Audit**: filter, perbandingan sebelum/sesudah, ekspor CSV (juga diaudit). Nilai klinis disamarkan bagi pembaca tanpa izin klinis |
-| **Akses darurat (break-glass)** | Dokter/perawat membuka akses darurat dengan alasan tertulis (≥ 10 karakter), berlaku maks. 4 jam, berakhir sendiri. Semua admin klinik langsung mendapat notifikasi; setiap baca selama itu ditandai di audit; manajer/admin meninjaunya |
+| **Akses darurat (break-glass)** | Dokter/perawat (dan admin klinik, yang kini memegang semua izin) membuka akses darurat dengan alasan tertulis (≥ 10 karakter), berlaku maks. 4 jam, berakhir sendiri. Semua admin klinik langsung mendapat notifikasi; setiap baca selama itu ditandai di audit; manajer/admin meninjaunya |
 | **Masuk & sesi** | Kode klinik + e-mail + password; terkunci setelah salah berulang; lupa password lewat e-mail, atau **direset admin** (Users → Reset password; tercatat di audit dengan nama admin, tanpa passwordnya); MFA (TOTP + kode cadangan) — **dimatikan di server development** (`MFA=off`); batas sesi idle/maksimal per peran; daftar sesi aktif dan pencabutan |
 | **Isolasi antar klinik** | Setiap data klinik terkunci per klinik di database (Row Level Security). Tanpa konteks klinik, query mengembalikan nol baris |
 

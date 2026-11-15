@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { toCsv } from '../common/csv.js';
-import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX_ROWS, AuditSearchSchema, buildAuditSearch, encodeCursor, redactClinical, type AuditRow, type AuditSearch } from './audit-search.js';
+import { AUDIT_CSV_COLUMNS, AUDIT_EXPORT_MAX_ROWS, AuditSearchSchema, buildAuditSearch, clinicalRowCount, encodeCursor, redactClinical, type AuditRow, type AuditSearch } from './audit-search.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
 import { auditEvent } from '../db/schema.js';
 import { TenantContext } from '../tenant/tenant-context.js';
@@ -144,6 +144,10 @@ export class AuditService {
       const more = rows.length > f.limit;
       const page = more ? rows.slice(0, f.limit) : rows;
       const last = page.at(-1);
+      // A reader who holds clinical.read gets the clinical values as they are: that is a read of clinical content
+      // like any other, so it is recorded (category read). A reader without it gets them redacted, nothing to record.
+      const clinical = this.canReadClinical() ? clinicalRowCount(page) : 0;
+      if (clinical > 0) await this.record(tx, { action: 'audit.clinical_viewed', category: 'read', resourceType: 'audit_event', metadata: { rows: clinical, via: 'search', filter: { ...f, limit: undefined, before: undefined } } });
       return { rows: redactClinical(page, this.canReadClinical()), nextCursor: more && last ? encodeCursor(last.cursorAt, last.id) : null };
     });
   }
@@ -154,7 +158,7 @@ export class AuditService {
       const rows = (await buildAuditSearch(tx, { ...f, before: undefined }, AUDIT_EXPORT_MAX_ROWS + 1)) as AuditRow[];
       const truncated = rows.length > AUDIT_EXPORT_MAX_ROWS;
       const page = truncated ? rows.slice(0, AUDIT_EXPORT_MAX_ROWS) : rows;
-      await this.record(tx, { action: 'audit.exported', category: 'authz', resourceType: 'audit_event', metadata: { filter: { ...f, limit: undefined, before: undefined }, rows: page.length, truncated } });
+      await this.record(tx, { action: 'audit.exported', category: 'authz', resourceType: 'audit_event', metadata: { filter: { ...f, limit: undefined, before: undefined }, rows: page.length, truncated, clinicalRows: this.canReadClinical() ? clinicalRowCount(page) : 0 } });
       return { csv: toCsv(AUDIT_CSV_COLUMNS, redactClinical(page, this.canReadClinical()) as unknown as Record<string, unknown>[]), rows: page.length, truncated };
     });
   }
