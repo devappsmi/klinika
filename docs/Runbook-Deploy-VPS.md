@@ -215,6 +215,7 @@ Server yang **sudah berisi beberapa klinik** (mis. klinik uji dari sebelumnya) t
 | Build berhenti / "Killed" | RAM kurang → buat swap (langkah 1), ulangi `sudo bash deploy.sh` |
 | `toomanyrequests` saat build | Batas unduh Docker Hub → `sudo docker login` (akun gratis), ulangi |
 | `!! the proxy configuration is invalid` | Nilai di `.env` salah (alamat dipisah **spasi**, bukan koma) |
+| User lupa password | Admin klinik: **Settings → Users → ⋮ → Reset password**; password sementara baru tampil sekali, serahkan ke user (wajib diganti saat login). Akun terkunci: **Unlock account**. Alternatif: user memakai *Forgot your password?* dan tautannya diambil dari log API dengan perintah di langkah 6 (`MAIL_TRANSPORT=log`) |
 | Lainnya | `sudo docker compose logs --tail=100 api web proxy` |
 
 ## 10. Batasan setup ini

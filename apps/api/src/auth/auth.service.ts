@@ -73,7 +73,9 @@ export class AuthService {
     // The transaction never throws: failure bookkeeping (lockout counters, audit rows) must
     // COMMIT. The generic error is raised afterwards, outside the transaction.
     const outcome = await this.db.withTenantId(tenantId, async (tx): Promise<LoginResult | { kind: 'failed' }> => {
-      const [user] = await tx.select().from(appUser).where(eq(appUser.email, email)).limit(1);
+      // Locked: an administrator's password reset waits for a sign-in in flight (and then ends the session it made),
+      // and a sign-in that starts after the reset reads the new hash. No session survives on the old password.
+      const [user] = await tx.select().from(appUser).where(eq(appUser.email, email)).limit(1).for('update');
       const [policy] = await tx.select().from(organizationSecurityPolicy).limit(1);
       const now = new Date();
 
@@ -216,7 +218,8 @@ export class AuthService {
   async changePassword(input: { currentPassword: string; newPassword: string }): Promise<void> {
     const p = this.ctx.requirePrincipal();
     await this.db.withTenant(async (tx) => {
-      const [user] = await tx.select().from(appUser).where(eq(appUser.id, p.userId)).limit(1);
+      // Locked, so an administrator's reset cannot be overwritten halfway: after it the old password no longer verifies.
+      const [user] = await tx.select().from(appUser).where(eq(appUser.id, p.userId)).limit(1).for('update');
       if (!user || !(await this.passwords.verify(user.passwordHash, input.currentPassword))) {
         await this.audit.recordDetached({ action: 'auth.password.change_failed', category: 'auth', outcome: 'denied', resourceType: 'user', resourceId: p.userId });
         throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Current password is incorrect' });

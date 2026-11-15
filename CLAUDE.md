@@ -67,7 +67,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1427 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1445 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test
@@ -178,7 +178,7 @@ Details per slice: `docs/Fase-1-Kickoff-Kode-WS1.md` and `README.md`.
 **Open decisions** (BRD §15.2): OD-14 final cloud/region, OD-15 offline strategy, OD-16 cost ceiling per
 tenant, OD-17, OD-18 (due 20 Nov 2026); OD-01 licence model (interim: no licence keys at all).
 
-**Before any public release:** G-1…G-9 green, `DATA_EXPORT=on`, final ToS/DPA (`LEGAL_ALLOW_DRAFT=off`),
+**Before any public release:** decide the policy of the administrator password reset (status log §0v: an administrator can become the user they reset; options a/b/c there), G-1…G-9 green, `DATA_EXPORT=on`, final ToS/DPA (`LEGAL_ALLOW_DRAFT=off`),
 `SIGNUP_EMAIL_VERIFICATION=on` with SMTP, WHO licence for ICD-10 (licensing@who.int), penetration test,
 RPO/RTO measured from restore drills.
 
