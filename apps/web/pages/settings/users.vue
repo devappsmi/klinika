@@ -18,6 +18,11 @@ const form = reactive({ email: '', displayName: '', roleIds: [] as string[], sta
 const busy = ref(false);
 const error = ref<string | null>(null);
 const issued = ref<{ email: string; temporaryPassword: string } | null>(null);
+// The same dialog shows the temporary password of a new account and of a reset; only its sentence differs.
+const issuedKind = ref<'created' | 'reset'>('created');
+const resetTarget = ref<UserRow | null>(null);
+const resetBusy = ref(false);
+const resetError = ref<string | null>(null);
 const snackbar = ref<string | null>(null);
 
 function openCreate() {
@@ -33,10 +38,11 @@ function openEdit(u: UserRow) {
   dialog.value = true;
 }
 
-function describe(e: ApiError): string {
+function describe(e: ApiError, context: 'user' | 'reset' = 'user'): string {
   switch (e.code) {
-    case 'ESCALATION_BLOCKED': return t('users.errors.escalation', { missing: (e.missing ?? []).join(', ') });
-    case 'SELF_MODIFICATION': return t('users.errors.self');
+    case 'ESCALATION_BLOCKED': return t(context === 'reset' ? 'users.errors.resetEscalation' : 'users.errors.escalation', { missing: (e.missing ?? []).join(', ') });
+    case 'SELF_MODIFICATION': return t(context === 'reset' ? 'users.errors.selfPassword' : 'users.errors.self');
+    case 'USER_DISABLED': return t('users.errors.disabled');
     case 'LAST_ADMIN': return t('users.errors.lastAdmin');
     case 'EMAIL_EXISTS': return t('users.errors.emailExists');
     default: return e.message ?? t('errors.generic');
@@ -52,6 +58,7 @@ async function save() {
       await apiCall(`/v1/users/${editing.value.id}`, { method: 'PATCH', body: isSelf ? { displayName: form.displayName } : { displayName: form.displayName, status: form.status, roleIds: form.roleIds } });
     } else {
       const r = await apiCall<{ user: UserRow; temporaryPassword: string }>('/v1/users', { method: 'POST', body: { email: form.email, displayName: form.displayName, roleIds: form.roleIds } });
+      issuedKind.value = 'created';
       issued.value = { email: r.user.email, temporaryPassword: r.temporaryPassword };
     }
     dialog.value = false;
@@ -75,6 +82,28 @@ async function action(u: UserRow, kind: 'unlock' | 'mfa-reset' | 'revoke-session
   }
 }
 
+function openReset(u: UserRow) {
+  resetTarget.value = u;
+  resetError.value = null;
+}
+async function confirmReset() {
+  const u = resetTarget.value;
+  if (!u || resetBusy.value) return; // :loading does not disable the button
+  resetBusy.value = true;
+  resetError.value = null;
+  try {
+    const r = await apiCall<{ temporaryPassword: string }>(`/v1/users/${u.id}/password/reset`, { method: 'POST' });
+    issuedKind.value = 'reset';
+    issued.value = { email: u.email, temporaryPassword: r.temporaryPassword };
+    resetTarget.value = null;
+    await refresh();
+  } catch (e) {
+    resetError.value = describe(e as ApiError, 'reset');
+  } finally {
+    resetBusy.value = false;
+  }
+}
+
 const headers = computed(() => [
   { title: t('users.name'), key: 'displayName' },
   { title: t('auth.email'), key: 'email' },
@@ -84,12 +113,36 @@ const headers = computed(() => [
   { title: '', key: 'actions', sortable: false, align: 'end' as const },
 ]);
 
+// Copy the temporary password. navigator.clipboard exists only in a secure context (HTTPS or localhost), and the
+// development server is plain HTTP: fall back to a hidden text area and the old copy command, and say so when
+// neither works, so the administrator never believes it was copied when it was not.
 async function copyTemporary() {
+  const text = issued.value?.temporaryPassword ?? '';
+  let ok = false;
   try {
-    await navigator.clipboard.writeText(issued.value?.temporaryPassword ?? '');
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
   } catch {
-    /* clipboard unavailable (insecure context): the field stays selectable */
+    ok = false;
   }
+  if (!ok) {
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    box.style.position = 'fixed';
+    box.style.opacity = '0';
+    document.body.appendChild(box);
+    box.select();
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    box.remove();
+  }
+  snackbar.value = t(ok ? 'users.copied' : 'users.copyFailed');
 }
 </script>
 
@@ -118,6 +171,7 @@ async function copyTemporary() {
           <template #activator="{ props }"><VBtn v-bind="props" icon="mdi-dots-vertical" variant="text" size="small" /></template>
           <VList density="compact">
             <VListItem prepend-icon="mdi-pencil" :title="t('actions.edit')" @click="openEdit(item)" />
+            <VListItem prepend-icon="mdi-lock-reset" :title="t('users.resetPassword')" :disabled="item.id === auth.me.value?.userId || item.status !== 'active'" data-testid="user-reset-password" @click="openReset(item)" />
             <VListItem prepend-icon="mdi-lock-open-variant" :title="t('users.unlock')" :disabled="!item.lockedUntil" @click="action(item, 'unlock')" />
             <VListItem v-if="auth.feature('mfa')" prepend-icon="mdi-shield-refresh" :title="t('users.resetMfa')" :disabled="!item.mfaEnabled || item.id === auth.me.value?.userId" @click="action(item, 'mfa-reset')" />
             <VListItem prepend-icon="mdi-logout-variant" :title="t('users.revokeSessions')" @click="action(item, 'revoke-sessions')" />
@@ -146,12 +200,27 @@ async function copyTemporary() {
     </VCard>
   </VDialog>
 
+  <VDialog :model-value="Boolean(resetTarget)" max-width="520" @update:model-value="(v) => { if (!v && !resetBusy) resetTarget = null; }">
+    <VCard>
+      <VCardTitle>{{ t('users.resetPasswordTitle') }}</VCardTitle>
+      <VCardText>
+        <VAlert v-if="resetError" type="error" variant="tonal" class="mb-4" :text="resetError" />
+        <p class="text-body-medium">{{ t('users.resetPasswordBody', { name: resetTarget?.displayName ?? '', email: resetTarget?.email ?? '' }) }}</p>
+      </VCardText>
+      <VCardActions>
+        <VSpacer />
+        <VBtn variant="text" :disabled="resetBusy" @click="resetTarget = null">{{ t('actions.cancel') }}</VBtn>
+        <VBtn color="error" :loading="resetBusy" data-testid="reset-password-confirm" @click="confirmReset">{{ t('users.resetPassword') }}</VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
+
   <VDialog :model-value="Boolean(issued)" max-width="520" persistent>
     <VCard>
       <VCardTitle>{{ t('users.issuedTitle') }}</VCardTitle>
       <VCardText>
-        <p class="text-body-2 mb-3">{{ t('users.issuedBody', { email: issued?.email }) }}</p>
-        <VTextField :model-value="issued?.temporaryPassword" readonly append-inner-icon="mdi-content-copy" @click:append-inner="copyTemporary" />
+        <p class="text-body-2 mb-3">{{ t(issuedKind === 'reset' ? 'users.issuedResetBody' : 'users.issuedBody', { email: issued?.email }) }}</p>
+        <VTextField :model-value="issued?.temporaryPassword" readonly append-inner-icon="mdi-content-copy" data-testid="issued-password" @click:append-inner="copyTemporary" />
       </VCardText>
       <VCardActions><VSpacer /><VBtn color="primary" @click="issued = null">{{ t('actions.done') }}</VBtn></VCardActions>
     </VCard>

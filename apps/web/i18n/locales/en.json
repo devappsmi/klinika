@@ -166,6 +166,12 @@
     "unlock": "Unlock account",
     "resetMfa": "Reset two-factor",
     "revokeSessions": "Sign out everywhere",
+    "resetPassword": "Reset password",
+    "resetPasswordTitle": "Reset this user's password?",
+    "resetPasswordBody": "{name} ({email}) is signed out everywhere and their current password stops working. You get a temporary password, shown once, to hand over; they must choose their own at the next sign-in.",
+    "issuedResetBody": "Give this new temporary password to {email}. Their old password and all their sessions no longer work. They must choose their own password at the next sign-in. It is shown only once.",
+    "copied": "Copied.",
+    "copyFailed": "Could not copy. Select the password and copy it yourself.",
     "actionDone": "Done.",
     "issuedTitle": "Temporary password",
     "issuedBody": "Give this temporary password to {email}. They must change it at first sign-in. It is shown only once.",
@@ -173,7 +179,10 @@
       "escalation": "You cannot grant administrative permissions you do not hold yourself: {missing}",
       "self": "You cannot change your own roles or status. Ask another administrator.",
       "lastAdmin": "The clinic needs at least one Clinic Administrator.",
-      "emailExists": "A user with this e-mail already exists."
+      "emailExists": "A user with this e-mail already exists.",
+      "resetEscalation": "You cannot reset the password of a user who holds administrative permissions you do not hold yourself: {missing}",
+      "selfPassword": "You cannot reset your own password here. Change it on your account page.",
+      "disabled": "Enable the account before resetting its password."
     }
   },
   "roles": {

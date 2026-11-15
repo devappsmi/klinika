@@ -138,6 +138,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   })),
   E('PATCH', '/v1/users/:id', ['users.manage'], (_s, o) => ({ method: 'PATCH', url: `/v1/users/${o.staff.userId}`, payload: { displayName: 'pwned' } })),
   E('POST', '/v1/users/:id/mfa/reset', ['users.manage'], (_s, o) => ({ method: 'POST', url: `/v1/users/${o.admin.userId}/mfa/reset` })),
+  E('POST', '/v1/users/:id/password/reset', ['users.manage'], (_s, o) => ({ method: 'POST', url: `/v1/users/${o.staff.userId}/password/reset` })),
   E('POST', '/v1/users/:id/unlock', ['users.manage'], (_s, o) => ({ method: 'POST', url: `/v1/users/${o.staff.userId}/unlock` })),
   E('DELETE', '/v1/users/:id/sessions', ['sessions.revoke'], (_s, o) => ({ method: 'DELETE', url: `/v1/users/${o.admin.userId}/sessions` })),
   E('GET', '/v1/roles/catalog', ['roles.read', 'roles.manage'], () => ({ method: 'GET', url: '/v1/roles/catalog' })),

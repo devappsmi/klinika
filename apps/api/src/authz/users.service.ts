@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
 import { randomToken } from '../auth/crypto.js';
 import { MailerService } from '../auth/mailer.service.js';
 import { PasswordService } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
 import { TenantDb, type Tx } from '../db/tenant-db.js';
-import { appUser, mfaRecoveryCode, role, rolePermission, site, userRole } from '../db/schema.js';
+import { appUser, authToken, mfaRecoveryCode, role, rolePermission, site, userRole } from '../db/schema.js';
 import { TenantContext } from '../tenant/tenant-context.js';
 import { PRIVILEGED_PERMISSIONS, type Permission } from './permissions.js';
 
@@ -142,6 +142,45 @@ export class UsersService {
       const n = await this.sessions.revokeAllForUser(tx, id, actor.userId, 'mfa_reset_by_admin');
       await this.mailer.queue(tx, { to: u.email, template: 'mfa_reset', data: { displayName: u.displayName, by: actor.displayName } });
       await this.audit.record(tx, { action: 'auth.mfa.reset_by_admin', category: 'auth', resourceType: 'user', resourceId: id, metadata: { sessionsRevoked: n } });
+    });
+  }
+
+  /**
+   * Admin password reset: a new temporary password, shown once to the administrator, who hands it to the user.
+   *   - never for yourself (your own password: /v1/auth/password/change) and never for a disabled account;
+   *   - anti-escalation, like granting a role: the actor must hold every ADMINISTRATIVE permission the target holds
+   *     through their roles, or a delegated user manager could take over an administrator's account;
+   *   - the user must choose their own password at the next sign-in, every session ends, a lock is lifted and an
+   *     open "forgot password" link dies with it;
+   *   - the user is told by e-mail that it happened (never the password); audited (never the password either).
+   */
+  async resetPassword(id: string): Promise<{ temporaryPassword: string; user: UserView }> {
+    const actor = this.ctx.requirePrincipal();
+    if (id === actor.userId) throw new ForbiddenException({ code: 'SELF_MODIFICATION', message: 'Use your account page to change your own password' });
+    return this.db.withTenant(async (tx) => {
+      const target = await this.mustFind(tx, id);
+      if (target.status !== 'active') throw new ConflictException({ code: 'USER_DISABLED', message: 'Enable the account before resetting its password' });
+      const perms = await tx
+        .select({ p: rolePermission.permission })
+        .from(userRole)
+        .innerJoin(rolePermission, eq(rolePermission.roleId, userRole.roleId))
+        .where(eq(userRole.userId, id));
+      const missing = [...new Set(perms.map((x) => x.p))].filter((p) => PRIVILEGED_PERMISSIONS.has(p as Permission) && !actor.permissions.has(p));
+      if (missing.length) {
+        // Detached: the exception below rolls this transaction back, the audit row must survive.
+        await this.audit.recordDetached({ action: 'authz.escalation_blocked', category: 'authz', outcome: 'denied', resourceType: 'user', resourceId: id, metadata: { missing, reason: 'password_reset' } });
+        throw new ForbiddenException({ code: 'ESCALATION_BLOCKED', message: 'You cannot reset the password of a user who holds administrative permissions you do not hold', missing });
+      }
+      const temporaryPassword = `${randomToken(9)}-${randomToken(6)}`;
+      await tx
+        .update(appUser)
+        .set({ passwordHash: await this.passwords.hash(temporaryPassword), passwordChangedAt: new Date(), mustChangePassword: true, lockedUntil: null, failedLoginCount: 0, failedLoginWindowStart: null })
+        .where(eq(appUser.id, id));
+      await tx.update(authToken).set({ usedAt: new Date() }).where(and(eq(authToken.userId, id), eq(authToken.purpose, 'password_reset'), isNull(authToken.usedAt)));
+      const sessionsRevoked = await this.sessions.revokeAllForUser(tx, id, actor.userId, 'password_reset_by_admin');
+      await this.mailer.queue(tx, { to: target.email, template: 'password_reset_by_admin', data: { displayName: target.displayName, by: actor.displayName } });
+      await this.audit.record(tx, { action: 'auth.password.reset_by_admin', category: 'auth', resourceType: 'user', resourceId: id, metadata: { sessionsRevoked, wasLocked: target.lockedUntil !== null && target.lockedUntil > new Date() } });
+      return { temporaryPassword, user: await this.view(tx, await this.mustFind(tx, id)) };
     });
   }
 

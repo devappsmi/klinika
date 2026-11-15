@@ -57,6 +57,14 @@ export class UsersController {
     await this.users.resetMfa(id);
   }
 
+  /** The temporary password is in this response and nowhere else: the administrator hands it to the user. */
+  @Post(':id/password/reset')
+  @HttpCode(200)
+  @RequirePermission('users.manage')
+  resetPassword(@Param('id', new ZodValidationPipe(Uuid)) id: string) {
+    return this.users.resetPassword(id);
+  }
+
   @Post(':id/unlock')
   @HttpCode(204)
   @RequirePermission('users.manage')
