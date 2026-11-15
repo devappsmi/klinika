@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { EmailSchema } from '../auth/auth.dto.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
@@ -39,6 +39,7 @@ export class UsersController {
 
   @Post()
   @HttpCode(201)
+  @Header('cache-control', 'no-store')
   @RequirePermission('users.manage')
   create(@Body(new ZodValidationPipe(CreateUserSchema)) dto: z.infer<typeof CreateUserSchema>) {
     return this.users.create(dto);
@@ -55,6 +56,15 @@ export class UsersController {
   @RequirePermission('users.manage')
   async resetMfa(@Param('id', new ZodValidationPipe(Uuid)) id: string) {
     await this.users.resetMfa(id);
+  }
+
+  /** The temporary password is in this response and nowhere else: the administrator hands it to the user. */
+  @Post(':id/password/reset')
+  @HttpCode(200)
+  @Header('cache-control', 'no-store')
+  @RequirePermission('users.manage')
+  resetPassword(@Param('id', new ZodValidationPipe(Uuid)) id: string) {
+    return this.users.resetPassword(id);
   }
 
   @Post(':id/unlock')

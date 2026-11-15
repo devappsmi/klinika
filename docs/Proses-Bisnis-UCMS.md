@@ -169,7 +169,7 @@ Dikerjakan Clinic Administrator di **Settings**, sebelum klinik melayani pasien.
 | Proses | Menu | Isi dan aturan |
 |---|---|---|
 | Profil klinik & site | Organization | Nama legal, alamat, kontak, nomor fasilitas; site tambahan dengan zona waktunya; site dinonaktifkan, tidak dihapus |
-| User & peran | Users, Roles | Buat user (password sementara, wajib diganti saat login pertama), tetapkan peran per site; ubah izin peran; cabut sesi. Tidak bisa memberi izin yang tidak dimiliki sendiri (anti-eskalasi) |
+| User & peran | Users, Roles | Buat user (password sementara, wajib diganti saat login pertama), tetapkan peran per site; ubah izin peran; cabut sesi; **reset password user lain** (menu ⋮ → Reset password: password sementara baru tampil **sekali**, sesi user berakhir, kunci dibuka, user wajib memilih password sendiri saat login berikutnya dan menerima e-mail pemberitahuan; tidak untuk akun sendiri dan tidak untuk akun nonaktif). Tidak bisa memberi izin yang tidak dimiliki sendiri, dan tidak bisa mereset password user yang memegang izin administratif yang tidak dimiliki sendiri (anti-eskalasi) |
 | Lokalisasi | Localization | Bahasa, mata uang & desimalnya, zona waktu, format tanggal, satuan. **Mata uang terkunci** setelah ada harga atau invoice |
 | Regulasi | Regulatory | Field pasien wajib, jenis identitas pasien (format, unik, wajib), field wajib rekam medis, jendela koreksi (bawaan 0 jam = hanya adendum), penegakan lisensi praktisi (off / warn / block), lama retensi |
 | Praktisi | Practitioners | Profesi, nomor & penerbit lisensi, masa berlaku |
@@ -426,7 +426,7 @@ Aturan penting:
 |---|---|
 | **Jejak audit** | Setiap perubahan tercatat dalam transaksi yang sama (siapa, kapan, sebelum/sesudah); pembacaan rekam medis tercatat (kategori *read*). Audit tidak bisa diubah atau dihapus. Menu **Audit**: filter, perbandingan sebelum/sesudah, ekspor CSV (juga diaudit). Nilai klinis disamarkan bagi pembaca tanpa izin klinis |
 | **Akses darurat (break-glass)** | Dokter/perawat (dan admin klinik, yang kini memegang semua izin) membuka akses darurat dengan alasan tertulis (≥ 10 karakter), berlaku maks. 4 jam, berakhir sendiri. Semua admin klinik langsung mendapat notifikasi; setiap baca selama itu ditandai di audit; manajer/admin meninjaunya |
-| **Masuk & sesi** | Kode klinik + e-mail + password; terkunci setelah salah berulang; lupa password lewat e-mail; MFA (TOTP + kode cadangan) — **dimatikan di server development** (`MFA=off`); batas sesi idle/maksimal per peran; daftar sesi aktif dan pencabutan |
+| **Masuk & sesi** | Kode klinik + e-mail + password; terkunci setelah salah berulang; lupa password lewat e-mail, atau **direset admin** (Users → Reset password; tercatat di audit dengan nama admin, tanpa passwordnya); MFA (TOTP + kode cadangan) — **dimatikan di server development** (`MFA=off`); batas sesi idle/maksimal per peran; daftar sesi aktif dan pencabutan |
 | **Isolasi antar klinik** | Setiap data klinik terkunci per klinik di database (Row Level Security). Tanpa konteks klinik, query mengembalikan nol baris |
 
 ---
