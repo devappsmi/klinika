@@ -1,5 +1,6 @@
 /**
- * Permission catalog and role templates (BRD v1.2 §3.1 RBAC matrix, carried into v1.3).
+ * Permission catalog and role templates (BRD v1.2 §3.1 RBAC matrix, carried into v1.3) — except the Clinic Administrator,
+ * which holds the whole catalog by decision of the PO (15 Nov 2026); the BRD matrix has not been amended.
  *
  * Permissions are stable string codes `<resource>.<action>`. The catalog is the single
  * source of truth: a permission not listed here cannot be granted (validated on write)

@@ -114,14 +114,18 @@ export type AuditRow = {
 
 /**
  * Clinical content in the audit trail (RBAC §3.1). The trail records note text, allergies,
- * vital signs and prescriptions as old/new values; a reader without clinical.read (Clinic
- * Administrator, Manager) sees that the change happened, by whom, to which record and which
- * fields — never the clinical values themselves.
+ * vital signs and prescriptions as old/new values; a reader without clinical.read (the Clinic
+ * Manager; the Clinic Administrator holds it since 15 Nov 2026) sees that the change happened,
+ * by whom, to which record and which fields — never the clinical values themselves. A reader who
+ * does hold clinical.read gets the values, and that read is itself recorded (AuditService.search).
  */
 const CLINICAL_ACTION = /^(encounter|diagnosis|procedure|vitals|allergy|history|prescription)\./;
 const SAFE_METADATA = new Set(['patientId', 'encounterId', 'queueTicketId', 'panelId', 'version', 'results', 'mine', 'status', 'kind', 'licenceWarning', 'allergyOverride', 'allergyMatches', 'matches']);
 
 const fieldsOf = (v: unknown) => (v && typeof v === 'object' ? (Array.isArray(v) ? { redacted: true, entries: v.length } : { redacted: true, fields: Object.keys(v) }) : v === null || v === undefined ? v : { redacted: true });
+
+/** How many of these rows carry clinical values (the ones redactClinical would blank for a reader without clinical.read). */
+export const clinicalRowCount = (rows: { action: string }[]) => rows.filter((r) => CLINICAL_ACTION.test(r.action)).length;
 
 export function redactClinical<T extends Pick<AuditRow, 'action' | 'oldValue' | 'newValue' | 'metadata'>>(rows: T[], canReadClinical: boolean): T[] {
   if (canReadClinical) return rows;

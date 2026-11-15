@@ -12,6 +12,15 @@
 -- Cross-tenant backfill: the migrator owns the tables but FORCE RLS hides every row from it; lifting
 -- FORCE for the duration of THIS transaction is the sanctioned way to touch all tenants at once
 -- (see 0004). rls.spec.ts asserts FORCE is back on every table.
+--
+-- Not recorded in the clinics' own audit trail: audit_event accepts rows only through a tenant context (its policy is TO
+-- ucms_app), which a cross-tenant migration does not have. The record is this file, `schema_migrations`, and status log §0w.
+
+-- Both tables are read by every authenticated request. Lock them once, in the order the application takes them
+-- (a role edit deletes from role_permission, then updates role: another order could deadlock with it), and give
+-- up after 15 s instead of queueing every request behind a long transaction: the deploy fails cleanly and can be repeated.
+SET LOCAL lock_timeout = '15s';
+LOCK TABLE role_permission, role IN ACCESS EXCLUSIVE MODE;
 
 ALTER TABLE role NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE role_permission NO FORCE ROW LEVEL SECURITY;
@@ -69,6 +78,13 @@ FROM role r CROSS JOIN (VALUES
 ) AS p(permission)
 WHERE r.key = 'clinic_admin' AND r.is_system
 ON CONFLICT DO NOTHING;
+
+-- The description the role template had until now, in the clinics that never edited it, becomes the new one (kept in sync with
+-- permissions.ts; test/authz/admin-all-permissions.spec.ts compares them). A description a clinic wrote itself is left alone.
+UPDATE role
+   SET description = 'Configures the clinic and can do everything every other role can do: it holds every permission of the catalog (PO decision, 15 Nov 2026). MFA mandatory.'
+ WHERE key = 'clinic_admin' AND is_system
+   AND description = 'Configures the clinic: users, roles, localization, regulatory parameters, tariffs, payers. MFA mandatory.';
 
 ALTER TABLE role FORCE ROW LEVEL SECURITY;
 ALTER TABLE role_permission FORCE ROW LEVEL SECURITY;
