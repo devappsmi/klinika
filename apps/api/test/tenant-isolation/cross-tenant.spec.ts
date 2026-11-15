@@ -8,8 +8,9 @@ import { ENDPOINTS } from './registry.js';
  * (ticket hp0 AC-5 — "berdampingan dengan harness uji dua tenant").
  *
  * For every tenant endpoint, called by whoever in the tenant HOLDS its permission (the
- * Clinic Admin, or for clinical routes the practitioner — the admin has no clinical access
- * by design, and a 403 would prove nothing about isolation):
+ * Clinic Admin since it holds every permission (15 Nov 2026); the cashier, pharmacist and
+ * practitioner callers below only matter when a route's permission is dropped from the admin
+ * on purpose, because a 403 would prove nothing about isolation):
  *   - as A, naming B's ids where the route takes an id → nothing of B comes back;
  *   - as B, naming A's → nothing of A;
  *   - anonymous → 401 UNAUTHENTICATED;

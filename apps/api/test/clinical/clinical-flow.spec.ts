@@ -182,14 +182,20 @@ describe('core clinical flow (Phase 2 MVP slice)', () => {
       const e = json(await as(t.doctor, 'POST', '/v1/encounters', { patientId: p.id }));
       await as(t.doctor, 'PATCH', `/v1/encounters/${e.id}`, { chiefComplaint: 'Confidential complaint', rowVersion: e.rowVersion });
       await as(t.doctor, 'POST', `/v1/patients/${p.id}/allergies`, { category: 'medication', substance: 'Secret-substance', severity: 'mild' });
-      const rows = json(await as(t.admin, 'GET', `/v1/audit-events?resourceId=${e.id}&action=encounter.updated`)) as unknown as { newValue: unknown }[];
+      // The reader without clinical access is the clinic manager (audit.read, no clinical.read): the administrator holds every
+      // permission since 15 Nov 2026 and therefore reads clinical values, like a doctor does.
+      const reader = await makeUser('manager', `Audit reader ${t.marker}`);
+      const rows = json(await as(reader, 'GET', `/v1/audit-events?resourceId=${e.id}&action=encounter.updated`)) as unknown as { newValue: unknown }[];
       expect(rows[0]!.newValue).toEqual({ redacted: true, fields: ['chiefComplaint'] });
-      const all = await as(t.admin, 'GET', '/v1/audit-events?limit=500');
+      const all = await as(reader, 'GET', '/v1/audit-events?limit=500');
       expect(all.body).not.toContain('Confidential complaint');
       expect(all.body).not.toContain('Secret-substance');
-      const csv = await as(t.admin, 'GET', '/v1/audit-events/export');
+      const csv = await as(reader, 'GET', '/v1/audit-events/export');
       expect(csv.body).not.toContain('Confidential complaint');
       expect(csv.body).not.toContain('Secret-substance');
+      // … and the administrator, who holds clinical.read, sees the values (that read of the audit trail is itself audited).
+      const adminRows = json(await as(t.admin, 'GET', `/v1/audit-events?resourceId=${e.id}&action=encounter.updated`)) as unknown as { newValue: { chiefComplaint?: string } }[];
+      expect(JSON.stringify(adminRows)).toContain('Confidential complaint');
     });
 
     it('G-6: the queue board and the worklist are logged reads too', async () => {
@@ -273,7 +279,8 @@ describe('core clinical flow (Phase 2 MVP slice)', () => {
 
     it('the responsible practitioner must be someone who can sign — never a 500 for a bad id', async () => {
       const p = await newPatient();
-      for (const who of [t.staff.userId, t.admin.userId, '00000000-0000-4000-8000-000000000000', h.tenantB.doctor.userId]) {
+      // The cashier cannot sign. (The administrator can, since 15 Nov 2026: test/authz/admin-all-permissions.spec.ts.)
+      for (const who of [t.staff.userId, t.cashier.userId, '00000000-0000-4000-8000-000000000000', h.tenantB.doctor.userId]) {
         const r = await as(nurse, 'POST', '/v1/encounters', { patientId: p.id, practitionerUserId: who });
         expect(r.statusCode, `${who}: ${r.body}`).toBe(400);
         expect(json(r).code).toBe('PRACTITIONER_INVALID');
@@ -415,7 +422,9 @@ describe('core clinical flow (Phase 2 MVP slice)', () => {
       const list = json(await as(t.staff, 'GET', '/v1/practitioners')) as unknown as { userId: string; canSign: boolean; licenseNumber: string | null }[];
       expect(list.find((x) => x.userId === t.doctor.userId)).toMatchObject({ canSign: true, licenseNumber: `LIC-${t.marker}` });
       expect(list.find((x) => x.userId === nurse.userId)).toBeUndefined();
-      expect(list.find((x) => x.userId === t.admin.userId)).toBeUndefined();
+      expect(list.find((x) => x.userId === t.cashier.userId)).toBeUndefined();
+      // The administrator can sign too (every permission, 15 Nov 2026): listed, unlicensed until registered under Practitioners.
+      expect(list.find((x) => x.userId === t.admin.userId)).toMatchObject({ canSign: true });
     });
 
     it('BR-022: with licence enforcement on, an unlicensed or expired practitioner cannot sign', async () => {

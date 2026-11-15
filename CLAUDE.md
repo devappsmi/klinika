@@ -114,6 +114,9 @@ node apps/web/scripts/gen-pseudo.mjs            # after every en.json change (CI
 11. **Typography:** Vuetify 4 has no `text-h5`, `text-body-2`, `text-caption`, ... Use its names (`text-headline-*`,
     `text-title-*`, `text-body-small|medium|large`, `text-label-*`). The old ones still used by older screens are
     defined in `assets/styles/main.scss`; `test/typography-classes.spec.ts` fails on any other old name.
+12. **A new permission in the catalog** (`permissions.ts`): the Clinic Administrator template is the whole catalog and picks it up for
+    new clinics by itself, but a clinic that exists needs a migration granting it to its `clinic_admin` role (as `0015` did). The administrator
+    holds every permission by decision of the PO (15 Nov 2026); `test/authz/admin-all-permissions.spec.ts` fails if that stops being true.
 
 ## 6. Definition of done (the standing workflow for every change)
 

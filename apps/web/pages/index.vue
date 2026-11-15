@@ -165,8 +165,10 @@ const stackTiles = computed(() => {
   if (!d) return [];
   const n = (v: number) => fmt.value.number(v);
   const all: Fig[] = [];
-  // The clinician's own queue when there is one ("Waiting for me"), else the front desk's.
-  if (d.clinical) all.push({ key: 'waiting', label: t('dashboard.clinical.queueWaiting'), value: n(d.clinical.queueWaiting), to: queueTo.value });
+  // The clinic's queue for whoever sees the clinic's figures (the administrator, the manager), else the clinician's own
+  // ("Waiting for me") when there is one, else the front desk's.
+  if (d.finance && d.front) all.push({ key: 'waiting', label: t('home.hero.waiting'), value: n(d.front.queueWaiting), to: queueTo.value });
+  else if (d.clinical) all.push({ key: 'waiting', label: t('dashboard.clinical.queueWaiting'), value: n(d.clinical.queueWaiting), to: queueTo.value });
   else if (d.front) all.push({ key: 'waiting', label: t('home.hero.waiting'), value: n(d.front.queueWaiting), to: queueTo.value });
   if (d.pharmacy) all.push({ key: 'toDispense', label: t('home.hero.toDispense'), value: n(d.pharmacy.prescriptionsOpen), to: '/pharmacy' });
   // The site's takings come only with the clinic's figures; a cashier sees their own.

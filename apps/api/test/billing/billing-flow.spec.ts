@@ -390,8 +390,18 @@ describe('billing flow (cashier MVP slice)', () => {
       const p = json(await pay(f.id, 9000));
       const r = (amountMinor: number, by: TestUser = t.admin, paidOutBy: string | null = t.cashier.userId) => as(by, 'POST', `/v1/payments/${p.id}/refund`, { amountMinor, reason: 'Service not delivered', idempotencyKey: key(), paidOutBy: paidOutBy ?? undefined });
       expect((await r(1000, t.cashier)).statusCode).toBe(403);
-      // The money leaves a cashier's drawer: the admin, who closes no drawer, names the cashier.
-      expect(json(await r(1000, t.admin, null)).code).toBe('REFUND_CASHIER_REQUIRED');
+      // The money leaves a drawer: whoever authorizes without closing one (a custom role; the administrator holds `billing.closing`
+      // since 15 Nov 2026, so their own drawer is the default) names the cashier, and the one named must close a drawer.
+      const role = await as(t.admin, 'POST', '/v1/roles', { key: `refund_auth_${run}`, name: `Refund authorizer ${run}`, permissions: ['billing.void_refund.authorize', 'billing.invoice.read'] });
+      expect(role.statusCode, role.body).toBe(201);
+      const authEmail = `refund-auth-${run}@example.test`;
+      const made = await as(t.admin, 'POST', '/v1/users', { email: authEmail, displayName: `Refund authorizer ${t.marker}`, roleIds: [json(role).id] });
+      expect(made.statusCode, made.body).toBe(201);
+      const authorizer: TestUser = { userId: json(made).user.id, email: authEmail, password: json(made).temporaryPassword, roleKey: 'refund_auth', cookie: '' };
+      authorizer.cookie = await h.login(t, authorizer);
+      expect((await as(authorizer, 'POST', '/v1/auth/password/change', { currentPassword: authorizer.password, newPassword: `Authorizer-Passphrase-${run}!` })).statusCode).toBe(204);
+      expect(json(await r(1000, authorizer, null)).code).toBe('REFUND_CASHIER_REQUIRED');
+      expect(json(await r(1000, authorizer, t.doctor.userId)).code).toBe('REFUND_CASHIER_REQUIRED');
       expect(json(await r(1000, t.admin, t.doctor.userId)).code).toBe('REFUND_CASHIER_REQUIRED');
       expect((await r(4000)).statusCode).toBe(201);
       expect(json(await r(5001))).toMatchObject({ code: 'REFUND_TOO_LARGE', refundableMinor: 5000 });
