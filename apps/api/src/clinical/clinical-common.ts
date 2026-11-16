@@ -143,3 +143,9 @@ export function displayName(row: { givenName: string | null; familyName: string 
   return n || `Unidentified (${row.mrn})`;
 }
 
+
+/** The sites the caller may see records of (all of the clinic's for an account without a site restriction). */
+export async function visibleSiteIds(tx: Tx, p: Principal): Promise<string[]> {
+  const sites = (await tx.select({ id: site.id }).from(site)).map((x) => x.id);
+  return p.siteIds === null ? sites : sites.filter((id) => p.siteIds!.includes(id));
+}

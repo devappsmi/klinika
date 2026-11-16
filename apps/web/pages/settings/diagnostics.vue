@@ -1,0 +1,243 @@
+<script setup lang="ts">
+import { CATEGORY_ICON, ORDER_CATEGORIES, rangeText, useResultNumber, type DiagnosticTest, type OrderCategory, type PartnerLab } from '~/composables/useOrders';
+
+/**
+ * Tests and partner labs (FR-ORD-002, 003, 005): the laboratory and radiology tests this clinic orders, each with its LOINC
+ * code and the measures it reports — unit and reference range, against which a result is flagged — and the outside
+ * laboratories an order can be sent to. LOINC codes are typed here; UCMS does not bundle the LOINC table. An entry is
+ * switched off, never deleted: an order keeps what it was ordered as.
+ */
+const { t } = useI18n();
+useHead({ title: t('nav.diagnostics') });
+const auth = useAuth();
+const num = useResultNumber();
+const describe = useClinicalErrors();
+const canManage = computed(() => auth.can('config.manage'));
+const tab = ref<'tests' | 'labs'>('tests');
+const showInactive = ref(false);
+const category = ref<OrderCategory | ''>('');
+const snackbar = ref<string | null>(null);
+
+const { data: tests, refresh: refreshTests, error: testsError } = useApi<DiagnosticTest[]>('/v1/diagnostic-tests', { query: computed(() => ({ all: String(showInactive.value), ...(category.value ? { category: category.value } : {}) })) });
+const { data: labs, refresh: refreshLabs, error: labsError } = useApi<PartnerLab[]>('/v1/partner-labs', { query: computed(() => ({ all: String(showInactive.value) })) });
+
+// ---- test dialog -----------------------------------------------------------------------------
+interface AnalyteForm { id?: string; name: string; loincCode: string; unit: string; refLow: number | string | null; refHigh: number | string | null; refText: string }
+const dialog = ref(false);
+const editing = ref<DiagnosticTest | null>(null);
+const form = reactive({ code: '', name: '', category: 'laboratory' as OrderCategory, loincCode: '', active: true, analytes: [] as AnalyteForm[] });
+const busy = ref(false);
+const error = ref<string | null>(null);
+const blank = (): AnalyteForm => ({ name: '', loincCode: '', unit: '', refLow: null, refHigh: null, refText: '' });
+
+function openTest(test: DiagnosticTest | null) {
+  editing.value = test;
+  Object.assign(form, {
+    code: test?.code ?? '',
+    name: test?.name ?? '',
+    category: test?.category ?? 'laboratory',
+    loincCode: test?.loincCode ?? '',
+    active: test?.active ?? true,
+    analytes: (test?.analytes ?? []).filter((a) => a.active !== false).map((a) => ({ id: a.id, name: a.name, loincCode: a.loincCode ?? '', unit: a.unit ?? '', refLow: a.refLow, refHigh: a.refHigh, refText: a.refText ?? '' })),
+  });
+  error.value = null;
+  dialog.value = true;
+}
+const toNumber = (v: number | string | null) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+const loincOk = (v: string) => v.trim() === '' || /^[0-9]{1,5}-[0-9]$/.test(v.trim());
+const loincRule = (v: string) => loincOk(v) || t('orders.catalog.loincInvalid');
+const rangeBad = (a: AnalyteForm) => toNumber(a.refLow) !== null && toNumber(a.refHigh) !== null && toNumber(a.refLow)! > toNumber(a.refHigh)!;
+const valid = computed(() => form.name.trim() !== '' && (editing.value || form.code.trim() !== '') && loincOk(form.loincCode) && form.analytes.every((a) => a.name.trim() !== '' && loincOk(a.loincCode) && !rangeBad(a)));
+
+async function saveTest() {
+  if (busy.value || !valid.value) return;
+  busy.value = true;
+  error.value = null;
+  const analytes = form.analytes.map((a) => ({ ...(a.id ? { id: a.id } : {}), name: a.name.trim(), loincCode: a.loincCode.trim() || null, unit: a.unit.trim() || null, refLow: toNumber(a.refLow), refHigh: toNumber(a.refHigh), refText: a.refText.trim() || null }));
+  const body = { name: form.name.trim(), category: form.category, loincCode: form.loincCode.trim() || null, analytes };
+  try {
+    if (editing.value) await apiCall(`/v1/diagnostic-tests/${editing.value.id}`, { method: 'PATCH', body: { ...body, active: form.active } });
+    else await apiCall('/v1/diagnostic-tests', { method: 'POST', body: { ...body, code: form.code.trim() } });
+    dialog.value = false;
+    snackbar.value = t('orders.catalog.saved');
+    await refreshTests();
+  } catch (e) {
+    error.value = describe(e);
+  } finally {
+    busy.value = false;
+  }
+}
+async function setTestActive(test: DiagnosticTest, active: boolean) {
+  try {
+    await apiCall(`/v1/diagnostic-tests/${test.id}`, { method: 'PATCH', body: { active } });
+    await refreshTests();
+  } catch (e) {
+    snackbar.value = describe(e);
+  }
+}
+
+// ---- lab dialog ------------------------------------------------------------------------------
+const labDialog = ref(false);
+const labEditing = ref<PartnerLab | null>(null);
+const labForm = reactive({ name: '', contact: '', active: true });
+const labError = ref<string | null>(null);
+function openLab(lab: PartnerLab | null) {
+  labEditing.value = lab;
+  Object.assign(labForm, { name: lab?.name ?? '', contact: lab?.contact ?? '', active: lab?.active ?? true });
+  labError.value = null;
+  labDialog.value = true;
+}
+async function saveLab() {
+  if (busy.value || labForm.name.trim() === '') return;
+  busy.value = true;
+  labError.value = null;
+  try {
+    const body = { name: labForm.name.trim(), contact: labForm.contact.trim() || null };
+    if (labEditing.value) await apiCall(`/v1/partner-labs/${labEditing.value.id}`, { method: 'PATCH', body: { ...body, active: labForm.active } });
+    else await apiCall('/v1/partner-labs', { method: 'POST', body });
+    labDialog.value = false;
+    snackbar.value = t('orders.catalog.saved');
+    await refreshLabs();
+  } catch (e) {
+    labError.value = describe(e);
+  } finally {
+    busy.value = false;
+  }
+}
+const loadError = computed(() => (testsError.value || labsError.value ? describe(testsError.value || labsError.value) : null));
+</script>
+
+<template>
+  <div class="d-flex align-center flex-wrap ga-3 mb-2">
+    <h1 class="text-headline-small">{{ t('nav.diagnostics') }}</h1>
+    <VSpacer />
+    <VBtn v-if="canManage && tab === 'tests'" color="primary" prepend-icon="mdi-plus" data-testid="test-add" @click="openTest(null)">{{ t('orders.catalog.addTest') }}</VBtn>
+    <VBtn v-if="canManage && tab === 'labs'" color="primary" prepend-icon="mdi-plus" data-testid="lab-add" @click="openLab(null)">{{ t('orders.catalog.addLab') }}</VBtn>
+  </div>
+  <p class="text-body-medium text-medium-emphasis mb-4">{{ t('orders.catalog.intro') }}</p>
+  <VAlert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-3" :text="loadError" />
+
+  <div class="d-flex flex-wrap align-center ga-3 mb-3">
+    <VTabs v-model="tab" color="primary">
+      <VTab value="tests" data-testid="tab-tests">{{ t('orders.catalog.tabTests') }}</VTab>
+      <VTab value="labs" data-testid="tab-labs">{{ t('orders.catalog.tabLabs') }}</VTab>
+    </VTabs>
+    <VSpacer />
+    <VBtnToggle v-if="tab === 'tests'" v-model="category" density="comfortable" variant="outlined" divided color="primary" :aria-label="t('orders.categoryLabel')">
+      <VBtn v-for="c in ORDER_CATEGORIES" :key="c" :value="c" size="small" :prepend-icon="CATEGORY_ICON[c]">{{ t(`orders.category.${c}`) }}</VBtn>
+    </VBtnToggle>
+    <VSwitch v-if="canManage" v-model="showInactive" :label="t('orders.catalog.showInactive')" color="primary" hide-details density="compact" />
+  </div>
+
+  <VCard v-if="tab === 'tests'">
+    <VTable>
+      <thead>
+        <tr>
+          <th>{{ t('orders.catalog.code') }}</th>
+          <th>{{ t('orders.catalog.name') }}</th>
+          <th>{{ t('orders.catalog.category') }}</th>
+          <th>{{ t('orders.catalog.loinc') }}</th>
+          <th>{{ t('orders.catalog.measures') }}</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="x in tests ?? []" :key="x.id" :class="{ 'text-disabled': !x.active }" :data-testid="`test-${x.code}`">
+          <td class="font-weight-medium">{{ x.code }}</td>
+          <td>
+            {{ x.name }}
+            <VChip v-if="!x.active" size="x-small" variant="tonal" class="ml-1">{{ t('orders.catalog.inactive') }}</VChip>
+          </td>
+          <td><VIcon :icon="CATEGORY_ICON[x.category]" size="small" class="mr-1" />{{ t(`orders.category.${x.category}`) }}</td>
+          <td>{{ x.loincCode ?? '—' }}</td>
+          <td class="text-body-small">
+            <div v-for="a in x.analytes.filter((m) => m.active !== false)" :key="a.id">{{ a.name }}<span class="text-medium-emphasis"> {{ rangeText(a, num) }}</span></div>
+            <span v-if="!x.analytes.length" class="text-medium-emphasis">—</span>
+          </td>
+          <td class="text-right text-no-wrap">
+            <VBtn v-if="canManage" size="small" variant="text" :data-testid="`test-edit-${x.code}`" @click="openTest(x)">{{ t('actions.edit') }}</VBtn>
+            <VBtn v-if="canManage" size="small" variant="text" :color="x.active ? 'error' : 'primary'" @click="setTestActive(x, !x.active)">{{ x.active ? t('orders.catalog.switchOff') : t('orders.catalog.switchOn') }}</VBtn>
+          </td>
+        </tr>
+        <tr v-if="!(tests ?? []).length"><td colspan="6" class="text-center text-medium-emphasis pa-6">{{ t('orders.catalog.noTests') }}</td></tr>
+      </tbody>
+    </VTable>
+  </VCard>
+
+  <VCard v-else>
+    <VTable>
+      <thead>
+        <tr>
+          <th>{{ t('orders.catalog.name') }}</th>
+          <th>{{ t('orders.catalog.contact') }}</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="l in labs ?? []" :key="l.id" :class="{ 'text-disabled': !l.active }" :data-testid="`lab-${l.name}`">
+          <td class="font-weight-medium">{{ l.name }} <VChip v-if="!l.active" size="x-small" variant="tonal" class="ml-1">{{ t('orders.catalog.inactive') }}</VChip></td>
+          <td>{{ l.contact ?? '—' }}</td>
+          <td class="text-right text-no-wrap">
+            <VBtn v-if="canManage" size="small" variant="text" @click="openLab(l)">{{ t('actions.edit') }}</VBtn>
+          </td>
+        </tr>
+        <tr v-if="!(labs ?? []).length"><td colspan="3" class="text-center text-medium-emphasis pa-6">{{ t('orders.catalog.noLabs') }}</td></tr>
+      </tbody>
+    </VTable>
+  </VCard>
+
+  <VDialog v-model="dialog" max-width="860" scrollable>
+    <VCard>
+      <VCardTitle>{{ editing ? t('orders.catalog.editTest') : t('orders.catalog.addTest') }}</VCardTitle>
+      <VCardText>
+        <VAlert v-if="error" type="error" variant="tonal" density="compact" class="mb-3" :text="error" />
+        <VRow dense>
+          <VCol cols="12" sm="3"><VTextField v-model="form.code" :label="t('orders.catalog.code')" :disabled="Boolean(editing)" maxlength="40" data-testid="test-code" /></VCol>
+          <VCol cols="12" sm="9"><VTextField v-model="form.name" :label="t('orders.catalog.name')" maxlength="200" data-testid="test-name" /></VCol>
+          <VCol cols="12" sm="4"><VSelect v-model="form.category" :items="ORDER_CATEGORIES.map((c) => ({ value: c, title: t(`orders.category.${c}`) }))" :label="t('orders.catalog.category')" /></VCol>
+          <VCol cols="12" sm="4"><VTextField v-model="form.loincCode" :label="t('orders.catalog.loinc')" :rules="[loincRule]" placeholder="58410-2" data-testid="test-loinc" /></VCol>
+          <VCol v-if="editing" cols="12" sm="4"><VSwitch v-model="form.active" :label="t('orders.catalog.active')" color="primary" hide-details /></VCol>
+        </VRow>
+
+        <h3 class="text-title-small mt-2 mb-1">{{ t('orders.catalog.measures') }}</h3>
+        <p class="text-body-small text-medium-emphasis mb-3">{{ t('orders.catalog.measuresHint') }}</p>
+        <div v-for="(a, n) in form.analytes" :key="a.id ?? n" class="mb-2" :data-testid="`analyte-${n}`">
+          <VRow dense align="start">
+            <VCol cols="12" sm="3"><VTextField v-model="a.name" :label="t('orders.catalog.measure')" density="compact" maxlength="200" :data-testid="`analyte-name-${n}`" /></VCol>
+            <VCol cols="6" sm="2"><VTextField v-model="a.loincCode" :label="t('orders.catalog.loinc')" :rules="[loincRule]" density="compact" /></VCol>
+            <VCol cols="6" sm="1"><VTextField v-model="a.unit" :label="t('orders.catalog.unit')" density="compact" maxlength="30" /></VCol>
+            <VCol cols="6" sm="2"><VTextField v-model="a.refLow" type="number" step="any" :label="t('orders.catalog.refLow')" density="compact" :error="rangeBad(a)" :data-testid="`analyte-low-${n}`" /></VCol>
+            <VCol cols="6" sm="2"><VTextField v-model="a.refHigh" type="number" step="any" :label="t('orders.catalog.refHigh')" density="compact" :error="rangeBad(a)" :error-messages="rangeBad(a) ? t('orders.catalog.rangeUpsideDown') : undefined" :data-testid="`analyte-high-${n}`" /></VCol>
+            <VCol cols="10" sm="1"><VTextField v-model="a.refText" :label="t('orders.catalog.refText')" density="compact" maxlength="200" /></VCol>
+            <VCol cols="2" sm="1"><VBtn icon="mdi-close" variant="text" size="small" :title="t('actions.remove')" :aria-label="t('actions.remove')" @click="form.analytes.splice(n, 1)" /></VCol>
+          </VRow>
+        </div>
+        <VBtn size="small" variant="text" prepend-icon="mdi-plus" data-testid="analyte-add" @click="form.analytes.push(blank())">{{ t('orders.catalog.addMeasure') }}</VBtn>
+      </VCardText>
+      <VCardActions>
+        <VSpacer />
+        <VBtn variant="text" @click="dialog = false">{{ t('actions.cancel') }}</VBtn>
+        <VBtn color="primary" variant="flat" :disabled="!valid" :loading="busy" data-testid="test-save" @click="saveTest">{{ t('actions.save') }}</VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
+
+  <VDialog v-model="labDialog" max-width="480">
+    <VCard>
+      <VCardTitle>{{ labEditing ? t('orders.catalog.editLab') : t('orders.catalog.addLab') }}</VCardTitle>
+      <VCardText>
+        <VAlert v-if="labError" type="error" variant="tonal" density="compact" class="mb-3" :text="labError" />
+        <VTextField v-model="labForm.name" :label="t('orders.catalog.name')" maxlength="200" class="mb-2" data-testid="lab-name" />
+        <VTextarea v-model="labForm.contact" :label="t('orders.catalog.contact')" rows="2" auto-grow maxlength="500" :counter="500" class="mb-2" />
+        <VSwitch v-if="labEditing" v-model="labForm.active" :label="t('orders.catalog.active')" color="primary" hide-details />
+      </VCardText>
+      <VCardActions>
+        <VSpacer />
+        <VBtn variant="text" @click="labDialog = false">{{ t('actions.cancel') }}</VBtn>
+        <VBtn color="primary" variant="flat" :disabled="labForm.name.trim() === ''" :loading="busy" data-testid="lab-save" @click="saveLab">{{ t('actions.save') }}</VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
+
+  <VSnackbar :model-value="Boolean(snackbar)" :timeout="4000" @update:model-value="snackbar = null">{{ snackbar }}</VSnackbar>
+</template>

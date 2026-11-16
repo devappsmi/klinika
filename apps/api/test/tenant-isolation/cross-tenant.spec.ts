@@ -66,6 +66,7 @@ describe('two-tenant isolation + cross-role authorization over HTTP', () => {
       other.pharmacist.userId, other.pharmacist.email,
       other.pharmacy.tariffId, other.pharmacy.receiptId, other.pharmacy.batchId, other.pharmacy.encounterId, other.pharmacy.prescriptionId, other.pharmacy.prescriptionItemId, other.pharmacy.dispenseId, other.pharmacy.adjustmentId,
       ...Object.values(other.payers),
+      other.orders.testId, other.orders.analyteId, other.orders.labId, other.orders.orderId, other.orders.resultedOrderId, other.orders.attachmentId,
     ];
     return needles.filter((n) => n && !supplied.includes(n) && body.includes(n));
   }
