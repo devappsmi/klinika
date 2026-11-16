@@ -153,6 +153,9 @@ export interface PrescriptionRef {
   prescriberUserId: string;
   finalizedAt: string | null;
   cancelReason: string | null;
+  /** Written on a signed visit after sign-off, with the reason (migration 0016). */
+  supplementary?: boolean;
+  supplementaryReason?: string | null;
   /** BRD §7.1 state including dispensing (partially dispensed, dispensed, closed). */
   dispenseStatus?: import('~/composables/usePharmacy').DispenseStatus;
   items: RxItem[];
@@ -188,7 +191,7 @@ export interface EncounterView {
   prescriptions: PrescriptionRef[];
   missing: string[];
   versions: { version: number; kind: 'final' | 'correction'; reason: string | null; signedBy: string; signedAt: string }[];
-  addenda: { id: string; text: string; authorUserId: string; createdAt: string }[];
+  addenda: { id: string; text: string; authorUserId: string; createdAt: string; prescriptionId?: string | null }[];
   correction: { windowHours: number; correctableUntil: string | null; allowed: boolean };
 }
 

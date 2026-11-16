@@ -278,6 +278,7 @@ flowchart TD
     H -- dalam jendela koreksi --> I[Koreksi = versi baru: amended]
     H -- di luar jendela --> J[Adendum: tambahan, tidak bisa diubah]
     G --> K[Closed: ditutup, tanpa koreksi lagi]
+    G --> M[Obat terlewat: resep tambahan<br/>dengan alasan, adendum otomatis]
     C -. batal .-> L[Cancelled]
 ```
 
@@ -288,6 +289,8 @@ Aturan penting:
 - **Rekam medis yang sudah ditandatangani dijaga database:** hanya transisi alur yang sah. Koreksi berupa versi baru di dalam jendela koreksi, adendum hanya bisa ditambah. Rekam medis tidak bisa dihapus.
 - **Diagnosis berkode** dari ICD-10 WHO / ICD-10-CM bawaan atau set milik klinik; tiap dokter punya **favorit**.
 - **Cetak ringkasan kunjungan** dari versi yang ditandatangani.
+- **Menemukan kunjungan yang sudah ditandatangani:** menu *Consultations* punya pilihan **Open** (sedang dikerjakan) dan **Signed, last 7 days** (ditandatangani 7 hari terakhir; milik sendiri atau semua praktisi); kunjungan yang lebih lama lewat tab Visits di halaman pasien.
+- **Obat yang terlewat setelah tanda tangan** (§8): *Add prescription after sign-off* di kunjungan yang finalized atau amended. Kunjungan itu sendiri tidak berubah; adendum otomatis mencatat nomor resep, alasan, dan obatnya.
 - **Akses baca rekam medis dicatat** di audit (kategori *read*).
 
 ---
@@ -296,7 +299,7 @@ Aturan penting:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft: dibuat di kunjungan
+    [*] --> draft: dibuat di kunjungan terbuka,<br/>atau resep tambahan di kunjungan yang sudah ditandatangani
     draft --> finalized: ditandatangani dokter<br/>(setelah tinjau alergi)
     draft --> cancelled
     finalized --> cancelled: batal, lalu resepkan ulang
@@ -310,6 +313,7 @@ stateDiagram-v2
 - **Tanda tangan resep wajib meninjau alergi**, dan wajib **alasan** bila nama obat cocok dengan teks alergi atau alergi belum pernah ditanya.
 - **Resep yang sudah ditandatangani tidak bisa diubah**; ganti dengan membatalkan lalu meresepkan ulang. Resep yang sudah habis diserahkan tidak bisa dibatalkan.
 - **Resep tercetak** (A5/A4) memakai kop dan pengaturan klinik.
+- **Resep tambahan setelah tanda tangan** (obat yang terlewat): dokter yang boleh mengubah rekam medis bertanda tangan (`prescriptions.create` + `clinical.amend`) menulisnya di kunjungan yang *finalized* atau *amended* (tidak di kunjungan terbuka, *closed*, atau batal), **dengan alasan** (10–500 karakter). Baris, tinjau alergi, lisensi, dan batal sama dengan resep biasa. **Tanda tangannya menulis adendum di kunjungan** (nomor resep, alasan, obat) dalam transaksi yang sama, dan database menolak tanda tangan tanpa adendum itu. Versi bertanda tangan, ringkasan kunjungan, dan nomor versi tidak berubah. Resepnya tampil di worklist farmasi seperti resep lain; biaya obat mengikuti pengaturan: *as dispensed* (bawaan) masuk draf invoice kunjungan atau tagihan lanjutan bila invoice sudah final; *as prescribed* tidak membuka kembali invoice yang sudah final (void lalu terbitkan ulang).
 
 ---
 

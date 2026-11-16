@@ -208,6 +208,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   E('GET', '/v1/encounters/:id/summary', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/encounters/${o.clinical.signedEncounterId}/summary` })),
 
   E('POST', '/v1/encounters/:id/prescriptions', ['prescriptions.create'], (_s, o) => ({ method: 'POST', url: `/v1/encounters/${o.clinical.encounterId}/prescriptions`, payload: { items: [] } })),
+  E('POST', '/v1/encounters/:id/supplementary-prescriptions', ['prescriptions.create'], (_s, o) => ({ method: 'POST', url: `/v1/encounters/${o.clinical.encounterId}/supplementary-prescriptions`, payload: { reason: 'pwned pwned pwned', items: [] } })),
   E('GET', '/v1/prescriptions/:id', ['prescriptions.read', 'clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/prescriptions/${o.clinical.prescriptionId}` })),
   E('PUT', '/v1/prescriptions/:id/items', ['prescriptions.create'], (_s, o) => ({ method: 'PUT', url: `/v1/prescriptions/${o.clinical.prescriptionId}/items`, payload: { items: [], rowVersion: 1 } })),
   E('PATCH', '/v1/prescriptions/:id', ['prescriptions.create'], (_s, o) => ({ method: 'PATCH', url: `/v1/prescriptions/${o.clinical.prescriptionId}`, payload: { note: 'pwned', rowVersion: 1 } })),

@@ -8,14 +8,19 @@ import type { Allergy, AllergyStatus, PrescriptionRef, RxItem } from '~/composab
  *  · Signing passes the allergy check: a match, or allergies never asked, is a HARD warning —
  *    the prescriber must give a reason, which is kept with the prescription (FR-RX-005).
  *  · A signed prescription is never edited: it is cancelled and prescribed again (FR-RX-009).
+ *  · On a SIGNED visit (`supplementable`) a forgotten medicine is added as a supplementary prescription: a reason is
+ *    asked first, and signing it writes an addendum on the visit (the visit itself is never changed).
  */
-const props = defineProps<{ encounterId: string; prescriptions: PrescriptionRef[]; editable: boolean; allergies: Allergy[]; allergyStatus: AllergyStatus }>();
+const props = withDefaults(defineProps<{ encounterId: string; prescriptions: PrescriptionRef[]; editable: boolean; allergies: Allergy[]; allergyStatus: AllergyStatus; supplementable?: boolean }>(), { supplementable: false });
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useI18n();
 const auth = useAuth();
 const { fmt } = useLocalization();
 const describe = useClinicalErrors();
 const canPrescribe = computed(() => auth.can('prescriptions.create'));
+const canSupplement = computed(() => props.supplementable && canPrescribe.value && auth.can('clinical.amend'));
+/** A draft is edited while its visit accepts it: an ordinary one while the visit is open, a supplementary one once it is signed. */
+const canEdit = (p: PrescriptionRef) => (p.supplementary ? canSupplement.value : props.editable);
 const me = computed(() => auth.me.value?.userId);
 
 interface Medication { id: string; name: string; genericName: string | null; form: string | null; strength: string | null; dispenseUnit: string | null; defaultRoute: string | null }
@@ -51,6 +56,24 @@ async function create() {
     emit('changed');
   } catch (e) {
     error.value = describe(e);
+  } finally {
+    busy.value = null;
+  }
+}
+
+const supplementOpen = ref(false);
+const supplementError = ref<string | null>(null);
+async function createSupplementary(reason: string) {
+  if (busy.value === 'supplement') return; // :loading does not disable the button
+  error.value = null;
+  supplementError.value = null;
+  busy.value = 'supplement';
+  try {
+    await apiCall(`/v1/encounters/${props.encounterId}/supplementary-prescriptions`, { method: 'POST', body: { reason, items: [] } });
+    supplementOpen.value = false;
+    emit('changed');
+  } catch (e) {
+    supplementError.value = describe(e);
   } finally {
     busy.value = null;
   }
@@ -202,6 +225,7 @@ const DURATION_UNITS = ['day', 'week', 'month'] as const;
       {{ t('clinical.rx.title') }}
       <VSpacer />
       <VBtn v-if="editable && canPrescribe" size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" :loading="busy === 'new'" data-testid="rx-new" @click="create">{{ t('clinical.rx.new') }}</VBtn>
+      <VBtn v-else-if="canSupplement" size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" data-testid="rx-supplement" @click="supplementError = null; supplementOpen = true">{{ t('clinical.rx.supplementNew') }}</VBtn>
     </VCardTitle>
     <VCardText>
       <VAlert v-if="error" type="error" variant="tonal" density="compact" class="mb-3" :text="error" />
@@ -216,8 +240,10 @@ const DURATION_UNITS = ['day', 'week', 'month'] as const;
             <span class="font-weight-medium">{{ p.number }}</span>
             <VChip size="x-small" :color="statusColor[p.status]" variant="flat">{{ t(`clinical.rx.status.${p.status}`) }}</VChip>
             <VChip v-if="p.dispenseStatus && DISPENSED.includes(p.dispenseStatus)" size="x-small" :color="DISPENSE_STATUS_COLOR[p.dispenseStatus]" variant="tonal" :data-testid="`rx-dispense-${p.number}`">{{ t(`pharmacy.status.${p.dispenseStatus}`) }}</VChip>
+            <VChip v-if="p.supplementary" size="x-small" color="clinical-amended" variant="tonal" :data-testid="`rx-supplementary-${p.number}`">{{ t('clinical.rx.supplementaryChip') }}</VChip>
             <span v-if="p.finalizedAt" class="text-caption text-medium-emphasis">{{ fmt.dateTime(p.finalizedAt) }}</span>
           </VCardTitle>
+          <p v-if="p.supplementary && p.supplementaryReason" class="text-caption text-medium-emphasis mt-1">{{ t('clinical.rx.supplementaryBecause', { reason: p.supplementaryReason }) }}</p>
           <template #append>
             <VBtn v-if="p.status === 'finalized'" size="small" variant="text" prepend-icon="mdi-printer" :href="`/print/prescription/${p.id}`" target="_blank">{{ t('clinical.rx.print') }}</VBtn>
             <VBtn v-if="p.status !== 'cancelled' && !(p.dispenseStatus === 'dispensed' || p.dispenseStatus === 'closed') && p.prescriberUserId === me && canPrescribe" size="small" variant="text" color="error" @click="cancelling = p">{{ t('clinical.rx.cancel') }}</VBtn>
@@ -225,7 +251,7 @@ const DURATION_UNITS = ['day', 'week', 'month'] as const;
         </VCardItem>
         <VCardText>
           <!-- Draft editor (the prescriber's own draft) -->
-          <template v-if="drafts[p.id] && editable">
+          <template v-if="drafts[p.id] && canEdit(p)">
             <div v-for="(item, idx) in drafts[p.id]!.items" :key="idx" class="rx-line mb-3 pa-3 rounded border">
               <VRow dense>
                 <VCol cols="12" md="5">
@@ -310,6 +336,8 @@ const DURATION_UNITS = ['day', 'week', 'month'] as const;
         </VCardActions>
       </VCard>
     </VDialog>
+
+    <ClinicalReasonDialog v-model="supplementOpen" :title="t('clinical.rx.supplementTitle')" :body="t('clinical.rx.supplementBody')" :label="t('clinical.rx.supplementReason')" :confirm="t('clinical.rx.supplementConfirm')" :min-length="10" :busy="busy === 'supplement'" :error="supplementError" data-testid="rx-supplement-dialog" @confirm="createSupplementary" />
 
     <ClinicalReasonDialog :model-value="Boolean(cancelling)" :title="t('clinical.rx.cancelTitle', { number: cancelling?.number ?? '' })" :body="t('clinical.rx.cancelBody')" :label="t('clinical.reason')" :confirm="t('clinical.rx.cancel')" color="error" :busy="cancelBusy" :error="cancelError" @update:model-value="(v) => { if (!v) cancelling = null; }" @confirm="cancel" />
   </VCard>

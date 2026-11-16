@@ -808,7 +808,10 @@
       "SITE_FORBIDDEN": "You are not assigned to this site.",
       "INPUT_INVALID": "A value is out of range. Check the dates and numbers.",
       "PRESCRIPTION_DISPENSED": "This prescription has been dispensed by the pharmacy; nothing is left to cancel.",
-      "CONCURRENT_UPDATE": "Someone else changed the same record at that moment. Try again."
+      "CONCURRENT_UPDATE": "Someone else changed the same record at that moment. Try again.",
+      "ENCOUNTER_HAS_DRAFT_PRESCRIPTIONS": "Sign or cancel the draft prescriptions of this consultation before closing it.",
+      "ENCOUNTER_OPEN": "This consultation is still open: write the prescription in the consultation.",
+      "FORBIDDEN": "You do not have permission for this action."
     },
     "patient": {
       "mrn": "MRN",
@@ -1030,7 +1033,11 @@
         "correction": "Correction"
       },
       "onlyMine": "Only mine",
-      "noneOpen": "No open consultations."
+      "noneOpen": "No open consultations.",
+      "viewOpen": "Open",
+      "viewSigned": "Signed, last 7 days",
+      "noneSigned": "No visits signed in the last 7 days. Older visits are under the patient's Visits tab.",
+      "signedAt": "Signed {time}"
     },
     "gate": {
       "title": "Review the allergies before you start",
@@ -1151,7 +1158,14 @@
       "overrideHint": "Kept with the prescription and in the audit trail.",
       "signAnyway": "Prescribe anyway",
       "signReviewed": "Reviewed — sign",
-      "recheck": "Allergies changed since the check. Review the warning again."
+      "recheck": "Allergies changed since the check. Review the warning again.",
+      "supplementNew": "Add prescription after sign-off",
+      "supplementTitle": "Prescription after sign-off",
+      "supplementBody": "The visit stays as it was signed. This prescription is signed together with an addendum on the visit that records why it was added. The pharmacy picks it up like any other prescription; if the visit's invoice is already final and medications are charged as prescribed, ask the cashier to void and re-issue the invoice.",
+      "supplementReason": "Why was it not prescribed before sign-off?",
+      "supplementConfirm": "Start prescription",
+      "supplementaryChip": "After sign-off",
+      "supplementaryBecause": "Added after sign-off: {reason}"
     },
     "med": {
       "intro": "Prescribers pick from this list; a free-text medication is always possible. Entries are switched off, never deleted, so old prescriptions keep their meaning.",

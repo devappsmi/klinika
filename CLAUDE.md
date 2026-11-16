@@ -41,7 +41,7 @@ Firman's claude.ai Project "CLINIC"; ask him if you need them. ClickUp holds the
 ```
 apps/api        NestJS 11 on Fastify · Drizzle (query builder only; SQL-first migrations) · vitest
   src/db/       tenant-db.ts (THE data-access layer), migrate.ts, bootstrap.ts, codesets.ts, schema.ts
-  db/migrations 0001…0015 plain SQL, forward-only (read db/migrations/README.md)
+  db/migrations 0001…0016 plain SQL, forward-only (read db/migrations/README.md)
   db/codesets/  bundled ICD-10 WHO 2019 + ICD-10-CM 2026 (gzip TSV + manifest.json)
   test/         integration tests per area; test/support (harness), test/tenant-isolation (G-1/G-2)
 apps/web        Nuxt 4 + Vuetify 4 SPA (ssr:false) · i18n en + generated pseudo-locale · vitest
@@ -67,7 +67,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1453 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1469 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test

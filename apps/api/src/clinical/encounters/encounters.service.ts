@@ -141,13 +141,18 @@ export class EncountersService {
 
   // ---- read ----------------------------------------------------------------------------------
 
-  private async assemble(tx: Tx, e: EncounterRow) {
+  /**
+   * The encounter's content as one object. `snapshot` = what a signed VERSION holds: supplementary prescriptions (written
+   * after sign-off, announced by an addendum) are left out, so a correction never freezes an unsigned draft of one into
+   * the immutable record and version 1 and version 2 stay comparable. The live view (`get`) lists them.
+   */
+  private async assemble(tx: Tx, e: EncounterRow, snapshot = false) {
     const [pt] = await tx.select().from(patient).where(eq(patient.id, e.patientId)).limit(1);
     const allergies = await tx.select().from(allergy).where(and(eq(allergy.patientId, e.patientId), eq(allergy.status, 'active'))).orderBy(asc(allergy.substance));
     const diagnoses = await tx.select().from(encounterDiagnosis).where(eq(encounterDiagnosis.encounterId, e.id)).orderBy(sql`case when ${encounterDiagnosis.rank} = 'primary' then 0 else 1 end`, asc(encounterDiagnosis.createdAt));
     const procedures = await tx.select().from(encounterProcedure).where(eq(encounterProcedure.encounterId, e.id)).orderBy(asc(encounterProcedure.performedAt));
     const vitals = await tx.select().from(vitalSign).where(and(eq(vitalSign.encounterId, e.id), eq(vitalSign.status, 'final'))).orderBy(asc(vitalSign.measuredAt), asc(vitalSign.kind));
-    const rxs = await tx.select().from(prescription).where(eq(prescription.encounterId, e.id)).orderBy(asc(prescription.createdAt));
+    const rxs = await tx.select().from(prescription).where(and(eq(prescription.encounterId, e.id), snapshot ? eq(prescription.supplementary, false) : undefined)).orderBy(asc(prescription.createdAt));
     const items = rxs.length ? await tx.select().from(prescriptionItem).where(inArray(prescriptionItem.prescriptionId, rxs.map((r) => r.id))).orderBy(asc(prescriptionItem.sort)) : [];
     const dispensing = await dispenseSummary(tx, rxs);
     const people = await tx.select({ id: appUser.id, name: appUser.displayName }).from(appUser).where(inArray(appUser.id, [e.practitionerUserId, ...(e.finalizedBy ? [e.finalizedBy] : [])]));
@@ -184,7 +189,7 @@ export class EncountersService {
       diagnoses: diagnoses.map((d) => ({ id: d.id, codeId: d.codeId ?? d.systemCodeId, codeSystem: d.codeSystem, code: d.code, display: d.display, rank: d.rank, certainty: d.certainty, note: d.note })),
       procedures: procedures.map((x) => ({ id: x.id, codeId: x.codeId, codeSystem: x.codeSystem, code: x.code, display: x.display, performerUserId: x.performerUserId, performedAt: x.performedAt, note: x.note })),
       vitals: vitals.map((v) => ({ id: v.id, panelId: v.panelId, kind: v.kind, value: Number(v.value), unit: v.unit, measuredAt: v.measuredAt, recordedBy: v.recordedBy })),
-      prescriptions: rxs.map((r) => ({ id: r.id, number: r.number, status: r.status, prescriberUserId: r.prescriberUserId, finalizedAt: r.finalizedAt, cancelReason: r.cancelReason, dispenseStatus: dispensing.get(r.id)?.dispenseStatus ?? r.status, items: items.filter((i) => i.prescriptionId === r.id).map((i) => ({ ...i, dose: i.dose === null ? null : Number(i.dose), duration: i.duration === null ? null : Number(i.duration), quantity: i.quantity === null ? null : Number(i.quantity), dispensedQuantity: dispensing.get(r.id)?.dispensed.get(i.id) ?? 0 })) })),
+      prescriptions: rxs.map((r) => ({ id: r.id, number: r.number, status: r.status, prescriberUserId: r.prescriberUserId, finalizedAt: r.finalizedAt, cancelReason: r.cancelReason, supplementary: r.supplementary, supplementaryReason: r.supplementaryReason, dispenseStatus: dispensing.get(r.id)?.dispenseStatus ?? r.status, items: items.filter((i) => i.prescriptionId === r.id).map((i) => ({ ...i, dose: i.dose === null ? null : Number(i.dose), duration: i.duration === null ? null : Number(i.duration), quantity: i.quantity === null ? null : Number(i.quantity), dispensedQuantity: dispensing.get(r.id)?.dispensed.get(i.id) ?? 0 })) })),
     };
   }
 
@@ -232,21 +237,30 @@ export class EncountersService {
     });
   }
 
-  /** Practitioner worklist: open encounters, mine first. */
-  async openList(mine: boolean) {
+  /**
+   * Practitioner worklist. `open`: encounters still being written (draft triage or in progress), oldest first.
+   * `signed`: visits signed in the last 7 days (finalized, amended or closed), newest first — where a practitioner
+   * finds a visit again to add an addendum or a supplementary prescription (older ones: the patient's Visits tab).
+   */
+  async openList(mine: boolean, view: 'open' | 'signed' = 'open') {
     const p = this.principal();
     return this.db.withTenant(async (tx) => {
-      const where = [inArray(encounter.status, ['draft', 'in_progress'])];
+      const signed = view === 'signed';
+      const where = signed
+        ? [inArray(encounter.status, ['finalized', 'amended', 'closed']), sql`${encounter.finalizedAt} >= now() - interval '7 days'`]
+        : [inArray(encounter.status, ['draft', 'in_progress'])];
       if (mine) where.push(eq(encounter.practitionerUserId, p.userId));
       const rows = await tx
-        .select({ id: encounter.id, status: encounter.status, startedAt: encounter.startedAt, patientId: encounter.patientId, mrn: patient.mrn, givenName: patient.givenName, familyName: patient.familyName, practitionerUserId: encounter.practitionerUserId, practitionerName: appUser.displayName, queueLabel: queueTicket.label })
+        .select({ id: encounter.id, status: encounter.status, startedAt: encounter.startedAt, finalizedAt: encounter.finalizedAt, patientId: encounter.patientId, mrn: patient.mrn, givenName: patient.givenName, familyName: patient.familyName, practitionerUserId: encounter.practitionerUserId, practitionerName: appUser.displayName, queueLabel: queueTicket.label })
         .from(encounter)
         .innerJoin(patient, eq(patient.id, encounter.patientId))
         .innerJoin(appUser, eq(appUser.id, encounter.practitionerUserId))
         .leftJoin(queueTicket, eq(queueTicket.id, encounter.queueTicketId))
         .where(and(...where))
-        .orderBy(asc(encounter.startedAt));
-      await logRead(this.audit, tx, 'encounter.worklist_viewed', 'encounter', undefined, { results: rows.length, mine });
+        .orderBy(signed ? desc(encounter.finalizedAt) : asc(encounter.startedAt))
+        // The open list was never capped (it is the work in progress); the signed one is a recent-visits list.
+        .limit(signed ? 200 : 100_000);
+      await logRead(this.audit, tx, 'encounter.worklist_viewed', 'encounter', undefined, { results: rows.length, mine, view });
       return rows.map((r) => ({ ...r, patientName: displayName(r) }));
     });
   }
@@ -504,7 +518,7 @@ export class EncountersService {
         if (!licence.ok) PractitionersService.refuse(licence);
         const now = new Date();
         const [after] = await tx.update(encounter).set({ status: 'finalized', finalizedAt: now, finalizedBy: p.userId, version: 1, updatedBy: p.userId, rowVersion: e.rowVersion + 1 }).where(eq(encounter.id, id)).returning();
-        const content = await this.assemble(tx, after!);
+        const content = await this.assemble(tx, after!, true);
         await tx.insert(encounterVersion).values({ organizationId: tenantId, encounterId: id, version: 1, kind: 'final', content, signedBy: p.userId, signedAt: now });
         if (e.queueTicketId) await tx.update(queueTicket).set({ status: 'completed', completedAt: now }).where(eq(queueTicket.id, e.queueTicketId));
         await this.audit.record(tx, { action: 'encounter.finalized', category: 'change', resourceType: 'encounter', resourceId: id, oldValue: { status: e.status }, newValue: { status: 'finalized', version: 1 }, metadata: { patientId: e.patientId, licenceWarning: 'warning' in licence ? licence.warning : null } });
@@ -536,7 +550,7 @@ export class EncountersService {
         if (Date.now() > until) throw new ConflictException({ code: 'CORRECTION_WINDOW_CLOSED', message: windowHours > 0 ? `Corrections are possible for ${windowHours} hours after signing; add an addendum instead` : 'This clinic does not allow corrections of signed encounters; add an addendum instead' });
         const licence = await this.practitioners.checkLicence(tx, p.userId, await this.siteToday(tx, e.siteId), mode);
         if (!licence.ok) PractitionersService.refuse(licence);
-        const before = await this.assemble(tx, e);
+        const before = await this.assemble(tx, e, true);
 
         // The one transaction allowed to touch signed rows (checked by the lock triggers).
         await tx.execute(sql`select set_config('app.encounter_correction', ${id}, true)`);
@@ -562,7 +576,7 @@ export class EncountersService {
         // A correction may fix content, never remove what sign-off requires.
         const missing = (await this.missing(tx, after!, required)).filter((m) => m !== 'unsigned_prescriptions');
         if (missing.length) throw new BadRequestException({ code: 'ENCOUNTER_INCOMPLETE', message: 'The correction removes required content', missing });
-        const content = await this.assemble(tx, after!);
+        const content = await this.assemble(tx, after!, true);
         await tx.insert(encounterVersion).values({ organizationId: tenantId, encounterId: id, version, kind: 'correction', reason: dto.reason, content, signedBy: p.userId });
         await this.audit.record(tx, { action: 'encounter.corrected', category: 'change', resourceType: 'encounter', resourceId: id, oldValue: before, newValue: content, metadata: { version, reason: dto.reason } });
         return { id, status: 'amended' as const, version, rowVersion: after!.rowVersion };
@@ -592,6 +606,10 @@ export class EncountersService {
       const [e] = await tx.select().from(encounter).where(eq(encounter.id, id)).for('update').limit(1);
       if (!e) throw notFound('Encounter');
       if (!['finalized', 'amended'].includes(e.status)) throw new ConflictException({ code: 'ENCOUNTER_STATE', message: `A ${e.status} encounter cannot be closed` });
+      // A closed visit takes no supplementary prescription: a draft left on it could never be signed. (Writing one takes
+      // this same row lock, so a draft cannot appear between this check and the update.)
+      const [{ n: drafts }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(prescription).where(and(eq(prescription.encounterId, id), eq(prescription.status, 'draft')))) as [{ n: number }];
+      if (drafts) throw new ConflictException({ code: 'ENCOUNTER_HAS_DRAFT_PRESCRIPTIONS', message: 'Sign or cancel the draft prescriptions of this visit before closing it' });
       const [after] = await tx.update(encounter).set({ status: 'closed', closedAt: new Date(), updatedBy: p.userId, rowVersion: e.rowVersion + 1 }).where(eq(encounter.id, id)).returning();
       await this.audit.record(tx, { action: 'encounter.closed', category: 'change', resourceType: 'encounter', resourceId: id, oldValue: { status: e.status }, newValue: { status: 'closed' } });
       return { id, status: after!.status, rowVersion: after!.rowVersion };
