@@ -209,7 +209,7 @@ schema works with the previous release (expand/contract), so the database stays 
 ## Synthetic demo data (development server only)
 
 `scripts/seed-master-data.mjs` fills one clinic with invented master data (staff, licences,
-schedules, services and prices, payers, drugs, patients, optionally an opening stock) through
+schedules, services and prices, payers, drugs, laboratory and radiology tests with partner labs, patients, optionally an opening stock) through
 the API — see "Synthetic master data" in the main README. On the server, without Node
 installed, run it in a throw-away Node container that reaches the proxy on this machine:
 

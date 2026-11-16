@@ -258,8 +258,10 @@ tried without typing everything in: 15 staff accounts (4 doctors incl. a dentist
 midwife, pharmacist + assistant, 2 front desk, 2 cashiers, a manager), their practitioner
 licences (invented), the doctors' weekly schedules and ICD-10 favourites, 42 services with
 self-pay prices, 6 payers with contracts and 2 payer price lists, 69 drugs and consumables with
-prices, 200 patients (about 30 % enrolled with a payer), and with `--with-stock` an opening
-stock of every drug. Prices are rupiah: the clinic must be in IDR.
+prices, 15 laboratory and radiology tests with LOINC codes and reference ranges plus 2 partner labs
+(the catalog test orders are made from; indicative adult ranges, LOINC codes typed as a clinic would — check
+them against the LOINC table), 200 patients (about 30 % enrolled with a payer), and with `--with-stock` an
+opening stock of every drug. Prices are rupiah: the clinic must be in IDR.
 
 It works through the API, signed in as the Clinic Administrator (the pharmacist for the
 stock) — the same path as the screens and the master data import — so tenant isolation,

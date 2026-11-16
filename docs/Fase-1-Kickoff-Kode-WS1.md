@@ -14,6 +14,28 @@
 
 ---
 
+## 0zb. Katalog pemeriksaan contoh di skrip seed — 16 Nov
+
+**Permintaan PO (Firman, 16 Nov):** setelah mencoba dialog *Order tests* pada klinik yang katalognya masih kosong, "tambahkan pemeriksaan contoh ke skrip seed". PR #21 (order & hasil penunjang) sudah di-merge ke `main`; pekerjaan ini di branch baru dari `main`.
+
+Keputusan yang saya ambil dan bisa diubah:
+- **15 pemeriksaan dan 2 lab rekanan fiktif** (`scripts/seed-master-data/data.mjs`: `DIAGNOSTIC_TESTS`, `PARTNER_LABS`): darah lengkap (5 parameter), hemoglobin, gula darah puasa dan sewaktu, HbA1c, profil lipid, asam urat, fungsi ginjal, fungsi hati (SGOT/SGPT), urin rutin (pH berangka; protein, glukosa, leukosit esterase dengan rujukan teks "negative"), tes kehamilan urin; radiologi: foto toraks, USG abdomen, USG obstetri, foto panoramik gigi. Radiologi tanpa parameter (hasil berupa temuan tertulis); fungsi ginjal dan foto panoramik sengaja tanpa kode LOINC.
+- **Rentang rujukan: satu rentang dewasa per parameter**, indikatif saja (katalog belum mengenal usia dan jenis kelamin). **Kode LOINC saya ketik dari ingatan** (tabel LOINC tidak dibundel); satu peninjau independen memeriksanya (di bawah), tetapi klinik tetap harus mencocokkannya dengan tabel LOINC sebelum dipakai sungguhan.
+- **Lewat API seperti bagian skrip lain** (tidak ada impor untuk katalog ini; tanpa SQL), sebagai langkah "8b" sebelum pasien. Dijalankan ulang aman (kode pemeriksaan dan nama lab dibandingkan tanpa membedakan huruf besar-kecil), mendukung `--dry-run`, dan dilewati dengan pesan bila server belum punya order penunjang (404).
+- Tanpa perubahan aplikasi, migrasi, atau uji API; tidak ada flag baru.
+
+### Cek
+- Data diperiksa bentuknya terhadap skema API secara luring (kode unik, LOINC ≤ 7 angka, rentang bawah ≤ atas, satuan ≤ 30 huruf), lalu dijalankan pada klinik demo lokal: `--dry-run` melaporkan 15 + 2, putaran nyata membuat 15 + 2, putaran ulang membuat 0 (sudah ada 15 + 2). Katalog tampil lewat API (17 pemeriksaan di klinik lokal: 15 dari skrip + 2 sisa uji browser).
+- Klinik demo lokal berbasis USD, jadi diuji dengan `--any-currency` (hanya basis data dev di sandbox).
+
+### Review independen
+(diisi setelah tinjauan selesai)
+
+### Belum termasuk
+- Pesanan, hasil, atau pasien contoh yang sudah punya order; rentang menurut usia dan jenis kelamin; tabel LOINC bawaan.
+
+---
+
 ## 0za. Order & hasil penunjang (`FR-ORD-001…008`) — 16 Nov
 
 **Permintaan PO (Firman, 16 Nov):** "Kerjakan untuk fungsi fungsi yg ini dahulu", dengan daftar `FR-ORD-001…008` yang ditambahkan ke register di §0z: order lab dan radiologi dari kunjungan; katalog pemeriksaan dengan kode LOINC; tujuan order internal atau lab rekanan; status order (dipesan sampai hasil tersedia atau dibatalkan); hasil terstruktur dengan satuan dan nilai rujukan; flag abnormal terhadap nilai rujukan; unggah PDF hasil eksternal yang ditautkan ke order; dokter menandai hasil "sudah dibaca" (siapa dan kapan tercatat). Ini fitur pertama yang dibangun dari kelompok `ORD`; pertanyaan terbuka OD-22 dijawab **sementara** (di bawah) supaya pekerjaan bisa jalan.
