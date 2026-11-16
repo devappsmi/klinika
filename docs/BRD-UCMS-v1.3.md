@@ -35,6 +35,7 @@ Edition: Free Core + Paid Add-ons • Language: English • Platform: Web (inter
 | 1.2 | 16 Okt 2026 | Produk global country-agnostic. SATUSEHAT, BPJS, dan Country Pack dihapus; lokalisasi generik; English-only; Integration API generik. |
 | **1.3** | **23 Okt 2026** | **Kembali ke cloud multi-tenant.** Seluruh §5.10 distribusi self-hosted gugur (12 requirement); 11 fungsi cloud baru; 19 requirement berubah isinya. BR-025 dibalik — Syntechmi kini pemroses data. Tujuh NFR diganti. Stack: Node.js 26 + NestJS + PostgreSQL 18 RLS + Vue/Nuxt/Vuetify (ADR-001, ADR-002). Rencana rilis dan gerbang penerimaan ditulis ulang. |
 | 1.3 (pembaruan) | 26 Okt 2026 | Keputusan PO dicatat di §15.2: **OD-05** (ICD-10 WHO 2019 + ICD-10-CM dibundel), **OD-21** (arah 02 Patient Shell + gerbang alergi), **OD-14 sementara** (VPS development: lewat IP dulu, lalu domain lewat Traefik), lisensi dibebaskan sementara. §4.7 dan UC-06: code set dipilih, bukan dimuat. **Ekspor data penuh (`FR-PLT-015`) ditahan sementara** (fitur dimatikan); wajib aktif kembali sebelum rilis publik (BR-026, §13.3). |
+| 1.3 (pembaruan) | 16 Nov 2026 | Atas permintaan PO ditambahkan kelompok **Orders & Diagnostic Results** (`FR-ORD-001…008`, §5.14 register fungsi): order lab/radiologi, status order, hasil terstruktur dengan nilai rujukan dan flag abnormal (LOINC), hasil eksternal (PDF) dan penandaan "sudah dibaca". Register fungsi menjadi **152**; prioritas P1 dan Fase 3 adalah usulan (keputusan terbuka **OD-22**, §15.2; catatan di §15.1). Aturan bisnis dan skenario penerimaan untuk kelompok ini belum ditulis. |
 
 ---
 
@@ -367,10 +368,10 @@ yang kompatibel-mundur terhadap versi aplikasi sebelumnya (BR-033).
 ## 5. Spesifikasi Kebutuhan Fungsional
 
 **Register fungsi otoritatif ada di dokumen terpisah:
-`Function-List-dan-Rencana-Development-UCMS.md` — 144 fungsi dengan prioritas, fase, dan status
+`Function-List-dan-Rencana-Development-UCMS.md` — 152 fungsi dengan prioritas, fase, dan status
 cloud.**
 
-Keputusan ini disengaja. Menyalin 144 requirement ke dalam dua dokumen menjamin keduanya akan
+Keputusan ini disengaja. Menyalin 152 requirement ke dalam dua dokumen menjamin keduanya akan
 menyimpang; yang pertama berubah akan membuat yang kedua salah tanpa ada yang menyadarinya.
 BRD memegang *mengapa* dan *dengan batasan apa*; register memegang *apa*.
 
@@ -383,7 +384,8 @@ BRD memegang *mengapa* dan *dengan batasan apa*; register memegang *apa*.
 | — bertahan dengan isi yang bergeser | 19 |
 | — **gugur** | **12** |
 | Fungsi cloud baru (`FR-CLD-001…011`) | **11** |
-| **Total v1.3** | **144** |
+| Fungsi tambahan atas permintaan PO, 16 Nov 2026 (`FR-ORD-001…008`) | **8** |
+| **Total v1.3 (dengan pembaruan 16 Nov)** | **152** |
 
 ### 5.2 Kelompok Fungsi
 
@@ -401,6 +403,7 @@ BRD memegang *mengapa* dan *dengan batasan apa*; register memegang *apa*.
 | 5.10 | Platform & Distribution | 20 | **12 gugur**, 8 bertahan |
 | 5.12 | Notifications | 3 | Fase 2 & 3 |
 | **5.13** | **Cloud Platform & Multi-tenancy** | **11** | **Fase 1 — seluruhnya** |
+| 5.14 | Orders & Diagnostic Results | 8 | Fase 3 (usulan) |
 
 ### 5.3 Kelompok Baru — Cloud Platform & Multi-tenancy
 
@@ -708,7 +711,7 @@ data sebelum ada bukti kebutuhannya.
 | **Fase 0** — Keputusan & fondasi | 2 – 20 Nov 2026 | 0 | Tutup OD-13…OD-16, OD-19, OD-20; spike infrastruktur; rekrut klinik pilot | Keenam keputusan tertutup; satu lingkungan dev berjalan |
 | **Fase 1** — Platform Foundation | 23 Nov – 23 Des 2026 | **27** | Isolasi tenant, auth/RBAC, audit, konfigurasi dan lokalisasi, pendaftaran mandiri, provisioning, deploy, metering | **G-1 … G-9** |
 | **Fase 2** — Patient & Clinical | 4 Jan – 12 Feb 2027 | **46** | Pasien, janji temu dan antrean, encounter, diagnosis, prosedur, resep | Perjalanan pendaftaran sampai sign-off utuh |
-| **Fase 3** — Pharmacy, Billing & Reporting | Feb – Mar 2027 | **44** | Stok dan dispensing, katalog layanan, pajak, pemecahan payer, pembayaran, dasbor, laporan, impor/ekspor | Tagihan, pajak, piutang, dan stok benar dan dapat ditelusuri |
+| **Fase 3** — Pharmacy, Billing & Reporting | Feb – Mar 2027 | **52** (44 + 8 usulan) | Stok dan dispensing, katalog layanan, pajak, pemecahan payer, pembayaran, dasbor, laporan, impor/ekspor; order dan hasil penunjang (usulan, §5.14 register) | Tagihan, pajak, piutang, dan stok benar dan dapat ditelusuri |
 | **Fase 4** — Dokumentasi, QA, Pilot, Rilis | Mar – Apr 2027 | **2** | Integration API; dokumentasi; penetration test; uji beban; pilot | Gerbang rilis §13.1 |
 | **Fase 5+** — Add-on | pasca-rilis | **13** | Payer connector, multi-cabang, pengingat, webhooks, FHIR, bahasa tambahan | — |
 
@@ -717,8 +720,8 @@ data sebelum ada bukti kebutuhannya.
 | Fase | Fungsi | Hari kerja | Fungsi/hari | Penilaian |
 |---|---|---|---|---|
 | Fase 1 | 27 | **23** | 1,2 | Kapasitas backend **sudah terlampaui 10%** sebelum mulai; frontend 100% terpakai dengan satu orang |
-| Fase 2 | 46 | ±30 | 1,5 | Paling padat; **belum pernah diestimasi per fungsi** |
-| Fase 3 | 44 | ±30 | 1,5 | Billing dan stok paling mudah salah secara diam-diam |
+| Fase 2 | 46 | ±30 | 1,5 | Padat; **belum pernah diestimasi per fungsi** |
+| Fase 3 | 52 (44 + 8 usulan) | ±30 | 1,7 | Billing dan stok paling mudah salah secara diam-diam; bila usulan order & hasil penunjang diterima, Fase 3 menjadi yang terpadat |
 | Fase 4 | 2 | ±20 | 0,1 | Bukan soal fungsi — dokumentasi, pentest, pilot |
 
 Angka "fungsi per hari" bukan estimasi melainkan pemeriksaan kewarasan. Yang ditunjukkannya satu
@@ -836,7 +839,7 @@ klinik; pembajakan modul berbayar.
 - **Syntechmi memasang, mengoperasikan, dan memelihara infrastruktur**; klinik tidak menyediakan
   perangkat keras apa pun
 - Pembayaran dicatat manual di MVP; integrasi payment gateway nanti
-- Laboratorium, portal pasien, dan payer connector bukan bagian Free Core MVP
+- Integrasi sistem laboratorium, portal pasien, dan payer connector bukan bagian Free Core MVP. **Catatan 16 Nov 2026:** PO meminta order dan hasil penunjang (`FR-ORD-001…008`) masuk register; apakah itu bagian Free Core atau add-on, serta prioritas dan fasenya, belum diputuskan (OD-22; usulan P1, Fase 3). Lingkup §1.3 belum diubah
 
 ### 15.2 Keputusan yang Dibutuhkan Sebelum Baseline Development
 
@@ -863,6 +866,7 @@ klinik; pembajakan modul berbayar.
 | **OD-19** | **Nitro atau NestJS untuk API** (ADR-002) | Memblokir WS-1. Dua proses yang membuka transaksi ke database yang sama menggandakan tempat BR-030 bisa dilanggar | Jatuh tempo 20 Nov |
 | **OD-20** | **Kapan naik ke Vuetify 4 + Nuxt 4** | **Sudah diuji** (ADR-002): 1 baris Nuxt, 5 perbaikan SCSS Vuetify, 2 pekerjaan CSS tersisa | Rekomendasi: sebelum Fase 1 |
 | **OD-21** | **Arah struktur layar klinis** | Empat arah navigasi dan tiga usulan prinsip sudah dibuat. `FR-CLN-002` deret waktu adalah prasyarat dua di antaranya | **Diputuskan (PO, 26 Okt): arah 02 Patient Shell + gerbang pengakuan alergi dari arah 03** (`Arah-Design-UI-UCMS.md`) |
+| **OD-22** | **Order & hasil penunjang (`FR-ORD-001…008`): Free Core atau add-on, prioritas, fase; cara menyimpan PDF hasil eksternal; apakah kode LOINC dibundel atau dimasukkan klinik** | Menentukan lingkup §1.3, beban Fase 3 (§12.1), kebutuhan penyimpanan berkas (§9.2) dan eksposur lisensi terminologi (ketentuan LOINC/Regenstrief belum ditelaah). Aturan bisnis dan skenario penerimaan kelompok ini belum ditulis | **Baru (16 Nov 2026)**; usulan P1, Fase 3 |
 
 ---
 
@@ -887,7 +891,7 @@ lima hal yang tidak boleh dikompromikan:
 4. **Hilangnya operasi luring adalah kemunduran klinis, bukan sekadar perubahan arsitektur.**
    OD-15 harus diputuskan dengan sadar dan jujur, bukan dibiarkan terjadi karena cloud.
 
-5. **BRD ini memegang mengapa; register fungsi memegang apa.** Jangan salin 144 requirement ke
+5. **BRD ini memegang mengapa; register fungsi memegang apa.** Jangan salin 152 requirement ke
    dua dokumen — keduanya akan menyimpang, dan yang pertama berubah akan membuat yang kedua
    salah tanpa ada yang menyadarinya.
 

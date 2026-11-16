@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Sumber** | BRD UCMS v1.2 §5 (133 requirement) · ADR-001 cloud · ADR-002 Vue/Nuxt/Vuetify |
-| **Total fungsi** | **144** — 133 dari BRD + 11 baru untuk cloud |
-| **Status rekonsiliasi** | 102 tetap · 19 berubah · 12 gugur · 11 baru |
+| **Total fungsi** | **152** — 133 dari BRD + 11 baru untuk cloud + 8 tambahan PO (16 Nov 2026: Order & hasil penunjang) |
+| **Status rekonsiliasi** | 102 tetap · 19 berubah · 12 gugur · 11 baru · 8 tambahan |
 | **Status** | Usulan — BRD perlu naik ke v1.3, atau dokumen ini jadi sumber kebenaran |
-| **Tanggal** | 23 Okt 2026 |
+| **Tanggal** | 23 Okt 2026 · diperbarui 16 Nov 2026 (+8 fungsi `FR-ORD`) |
 
 ---
 
@@ -59,6 +59,14 @@ Tanpa rekonsiliasi ini, tim akan membangun installer untuk produk yang tidak dip
 | `FR-CLD-010` | Metering biaya per tenant | Fase 1 | Gerbang G-9; dibandingkan terhadap ambang OD-16 |
 | `FR-CLD-011` | PWA shell + cache luring baca-saja | Fase 1 | Kondisional pada OD-15. Menutup risiko keselamatan: alergi dan riwayat tidak terbaca saat koneksi hilang |
 
+### Tambahan atas permintaan PO — 16 Nov 2026
+
+Delapan fungsi `FR-ORD-001…008` (Order & hasil penunjang) ditambahkan setelah rekonsiliasi di atas. Bukan dari BRD v1.2 dan bukan fungsi cloud; asalnya permintaan PO:
+
+> Order lab/radiologi (internal atau lab rekanan), status order, dan hasil terstruktur dengan nilai rujukan serta flag abnormal (kode LOINC). Hasil eksternal: upload PDF yang ditautkan ke order, lalu dokter menandai "sudah dibaca".
+
+Prioritas dan fase adalah **usulan** (P1, Fase 3) sampai PO memutuskan (OD-22 di BRD §15.2); rinciannya di §5.14.
+
 ## 4. Yang berubah isinya
 
 | ID | Fungsi | Apa yang berubah |
@@ -87,7 +95,7 @@ Tanpa rekonsiliasi ini, tim akan membangun installer untuk produk yang tidak dip
 
 ## 5. Daftar fungsi lengkap
 
-Prioritas adalah prioritas BRD dan tidak diubah. Fase dan status cloud adalah hasil rekonsiliasi.
+Prioritas adalah prioritas BRD dan tidak diubah (kecuali §5.14, yang usulan). Fase dan status cloud adalah hasil rekonsiliasi.
 
 ### 5.1 Patient Management — 13 fungsi
 
@@ -293,6 +301,34 @@ Prioritas adalah prioritas BRD dan tidak diubah. Fase dan status cloud adalah ha
 | `FR-CLD-010` | Metering biaya per tenant | P0 | Fase 1 | baru |
 | `FR-CLD-011` | PWA shell + cache luring baca-saja | P1 | Fase 1 | baru |
 
+### 5.14 Orders & Diagnostic Results — 8 fungsi
+
+Prioritas dan fase di bagian ini **usulan** (permintaan PO 16 Nov 2026), bukan prioritas BRD. Pemecahan menjadi delapan fungsi dan catatannya adalah usulan penyusun: yang berasal langsung dari permintaan PO ditandai (PO), selebihnya (asumsi) dan perlu dikonfirmasi.
+
+| ID | Fungsi | Prioritas | Fase | Status |
+|---|---|---|---|---|
+| `FR-ORD-001` | Lab and radiology orders | P1 | Fase 3 | tambahan |
+| `FR-ORD-002` | Test catalog with LOINC codes | P1 | Fase 3 | tambahan |
+| `FR-ORD-003` | Order destination: internal or partner lab | P1 | Fase 3 | tambahan |
+| `FR-ORD-004` | Order status tracking | P1 | Fase 3 | tambahan |
+| `FR-ORD-005` | Structured results with reference ranges | P1 | Fase 3 | tambahan |
+| `FR-ORD-006` | Abnormal result flags | P1 | Fase 3 | tambahan |
+| `FR-ORD-007` | External result upload (PDF) | P1 | Fase 3 | tambahan |
+| `FR-ORD-008` | Result acknowledgement by doctor | P1 | Fase 3 | tambahan |
+
+Catatan per fungsi:
+
+- `FR-ORD-001` — (PO) order pemeriksaan laboratorium dan radiologi. (asumsi) dibuat oleh dokter dari kunjungan; siapa yang boleh memesan belum diputuskan.
+- `FR-ORD-002` — (PO) hasil berkode LOINC. (asumsi) katalog pemeriksaan klinik sebagai tempat kode itu berada; apakah LOINC dibundel atau dimasukkan klinik: OD-22.
+- `FR-ORD-003` — (PO) dikerjakan secara internal atau di lab rekanan. (asumsi) order dicatat ke salah satunya; tanpa integrasi otomatis dengan sistem lab.
+- `FR-ORD-004` — (PO) status order. (asumsi) dari dipesan sampai hasil tersedia, termasuk dibatalkan; daftar statusnya belum ditetapkan.
+- `FR-ORD-005` — (PO) hasil terstruktur dengan nilai rujukan. (asumsi) dengan satuan.
+- `FR-ORD-006` — (PO) flag abnormal terhadap nilai rujukan.
+- `FR-ORD-007` — (PO) PDF hasil eksternal ditautkan ke order. BRD §9.2 merencanakan object storage S3-compatible untuk lampiran (seperti `FR-PAT-010`); belum ada penyimpanan berkas di kode maupun di VPS development, jadi cara penyimpanannya diputuskan di OD-22.
+- `FR-ORD-008` — (PO) dokter menandai hasil eksternal "sudah dibaca". (asumsi) siapa dan kapan tercatat; apakah berlaku juga untuk hasil internal adalah keputusan PO.
+
+Belum dicakup (tidak ada dalam permintaan): penagihan dari order, peran dan izin pemesan dan pembaca hasil, peringatan hasil abnormal ke dokter, integrasi otomatis dengan sistem lab. Terpisah dari itu: ketentuan lisensi LOINC (Regenstrief) belum ditelaah dan ikut tinjauan legal "lisensi terminologi" BRD.
+
 ---
 
 ## 6. Rencana development
@@ -302,7 +338,7 @@ Prioritas adalah prioritas BRD dan tidak diubah. Fase dan status cloud adalah ha
 | **Fase 0** | 2 – 20 Nov 2026 | 0 | Keputusan OD-13…OD-16, OD-19, OD-20 · spike infrastruktur |
 | **Fase 1** | 23 Nov – 23 Des 2026 | **27** | Platform foundation cloud: isolasi tenant, auth/RBAC, audit, konfigurasi, lokalisasi, delivery |
 | **Fase 2** | 4 Jan – 12 Feb 2027 | **46** | Pasien, janji temu & antrean, encounter, diagnosis, prosedur, resep |
-| **Fase 3** | Feb – Mar 2027 | **44** | Farmasi & stok, tagihan & payer, dasbor & laporan, impor/ekspor data |
+| **Fase 3** | Feb – Mar 2027 | **52** (44 + 8 usulan) | Farmasi & stok, tagihan & payer, dasbor & laporan, impor/ekspor data, order & hasil penunjang (8 tambahan 16 Nov, usulan) |
 | **Fase 4** | Mar – Apr 2027 | **2** | Integration API · dokumentasi, pentest, pilot, rilis publik |
 | **Fase 5+** | pasca-rilis | **13** | Add-on, payer network, multi-branch, FHIR, bahasa tambahan |
 
@@ -341,8 +377,8 @@ dalam satu peristiwa.
 | Fase | Fungsi | Hari kerja | Fungsi/hari | Penilaian |
 |---|---|---|---|---|
 | Fase 1 | 27 | 23 | 1,2 | Kapasitas backend sudah terlampaui 10% sebelum mulai |
-| Fase 2 | 46 | ±30 | 1,5 | Paling padat; belum pernah diestimasi per fungsi |
-| Fase 3 | 44 | ±30 | 1,5 | Billing dan stok paling mudah salah secara diam-diam |
+| Fase 2 | 46 | ±30 | 1,5 | Padat; belum pernah diestimasi per fungsi |
+| Fase 3 | 52 (44 + 8 usulan) | ±30 | 1,7 | Billing dan stok paling mudah salah secara diam-diam; bila usulan order & hasil penunjang diterima, Fase 3 menjadi yang terpadat |
 | Fase 4 | 2 | ±20 | 0,1 | Bukan soal fungsi — dokumentasi, pentest, pilot |
 
 Angka ini bukan estimasi. Yang ditunjukkannya satu hal: **Fase 2 dan 3 membawa beban yang belum
