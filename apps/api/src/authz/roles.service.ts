@@ -99,9 +99,18 @@ export class RolesService {
         await tx.delete(rolePermission).where(eq(rolePermission.roleId, id));
         if (input.permissions.length) await tx.insert(rolePermission).values(input.permissions.map((permission) => ({ organizationId: sql`app.current_tenant_id()`, roleId: id, permission })));
       }
+      // updatedAt is always set: a body with only `permissions` leaves every other value undefined, and Drizzle throws
+      // "No values to set" (a 500) for an UPDATE without values. It also records that the role changed when only its permissions did.
       await tx
         .update(role)
-        .set({ name: input.name, description: input.description, mfaRequired: existing.key === 'clinic_admin' ? true : input.mfaRequired, sessionIdleMinutes: input.sessionIdleMinutes, sessionMaxHours: input.sessionMaxHours })
+        .set({
+          name: input.name,
+          description: input.description,
+          mfaRequired: existing.key === 'clinic_admin' ? true : input.mfaRequired,
+          sessionIdleMinutes: input.sessionIdleMinutes,
+          sessionMaxHours: input.sessionMaxHours,
+          updatedAt: sql`now()`,
+        })
         .where(eq(role.id, id));
       // Permissions are cached in sessions: end them so the change takes effect now.
       if (input.permissions) {
