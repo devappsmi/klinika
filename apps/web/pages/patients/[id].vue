@@ -131,6 +131,8 @@ const identifierLabel = (type: string) => rules.value?.identifierTypes.find((x) 
             </VListItem>
           </VList>
           <VCardText v-else class="text-body-2 text-medium-emphasis">{{ t('clinical.patient.noVisits') }}</VCardText>
+          <VDivider v-if="visits.length" />
+          <VCardActions v-if="visits.length"><VBtn variant="text" prepend-icon="mdi-text-box-search-outline" :to="`/visits?patientId=${id}`" data-testid="patient-all-visits">{{ t('visits.allVisits') }}</VBtn></VCardActions>
         </VCard>
       </VWindowItem>
 

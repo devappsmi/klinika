@@ -17,6 +17,29 @@ type IdentifierInput = { type: string; value: string };
 export const normalizeIdentifier = (v: string) => v.toUpperCase().replace(/[\s.\-/]/g, '');
 const digits = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '');
 
+/**
+ * The "one box" patient match (FR-PAT-002): name, MRN, any identifier, phone, date of birth. A SQL condition on the
+ * `patient` table, shared by the patient search and the visit register so both find the same people.
+ */
+export function patientMatch(q: string) {
+  const lower = q.toLowerCase();
+  const norm = normalizeIdentifier(q);
+  const ph = digits(q);
+  // A date only when it is a day on the calendar: "2026-02-30" is text, not a date of birth (the cast would fail the query).
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(q) ? new Date(`${q}T00:00:00Z`) : null;
+  const isDate = day !== null && !Number.isNaN(day.getTime()) && day.toISOString().startsWith(q) && q >= '1900-01-01';
+  // `%` and `_` the user typed are letters to find, not wildcards.
+  const literal = lower.replace(/[\\%_]/g, (c) => `\\${c}`);
+  return sql`(
+    lower(${patient.mrn}) = ${lower} OR lower(${patient.mrn}) like ${`%${literal}`} escape '\\'
+    OR exists (select 1 from patient_identifier pi where pi.patient_id = ${patient.id} and pi.normalized_value = ${norm})
+    OR ${patient.nameSearch} like ${`%${literal}%`} escape '\\'
+    OR similarity(${patient.nameSearch}, ${lower}) > 0.3
+    ${ph.length >= 6 ? sql`OR regexp_replace(coalesce(${patient.phone}, ''), '[^0-9]', '', 'g') like ${`%${ph}`}` : sql``}
+    ${isDate ? sql`OR ${patient.dateOfBirth} = ${q}::date` : sql``}
+  )`;
+}
+
 const IDENTIFIER_TAKEN = { patient_identifier_unique_value: { code: 'IDENTIFIER_TAKEN', message: 'Another patient already has this identifier' } };
 
 export interface PatientSummary {
@@ -329,21 +352,10 @@ export class PatientsService {
       } else {
         const lower = q.toLowerCase();
         const norm = normalizeIdentifier(q);
-        const ph = digits(q);
-        const isDate = /^\d{4}-\d{2}-\d{2}$/.test(q);
         rows = await tx
           .select()
           .from(patient)
-          .where(
-            sql`(
-              lower(${patient.mrn}) = ${lower} OR lower(${patient.mrn}) like ${`%${lower}`}
-              OR exists (select 1 from patient_identifier pi where pi.patient_id = ${patient.id} and pi.normalized_value = ${norm})
-              OR ${patient.nameSearch} like ${`%${lower}%`}
-              OR similarity(${patient.nameSearch}, ${lower}) > 0.3
-              ${ph.length >= 6 ? sql`OR regexp_replace(coalesce(${patient.phone}, ''), '[^0-9]', '', 'g') like ${`%${ph}`}` : sql``}
-              ${isDate ? sql`OR ${patient.dateOfBirth} = ${q}::date` : sql``}
-            )`,
-          )
+          .where(patientMatch(q))
           .orderBy(
             sql`(lower(${patient.mrn}) = ${lower}) desc`,
             sql`exists (select 1 from patient_identifier pi where pi.patient_id = ${patient.id} and pi.normalized_value = ${norm}) desc`,

@@ -67,7 +67,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1469 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1490 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test

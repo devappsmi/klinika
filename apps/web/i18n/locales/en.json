@@ -41,7 +41,8 @@
       "frontDesk": "Front desk",
       "clinic": "Clinic",
       "settings": "Settings"
-    }
+    },
+    "visits": "Visits"
   },
   "actions": {
     "refresh": "Refresh",
@@ -2747,5 +2748,75 @@
   "theme": {
     "toDark": "Switch to dark mode",
     "toLight": "Switch to light mode"
+  },
+  "visits": {
+    "search": "Search patient, MRN, phone, practitioner, complaint or diagnosis",
+    "period": {
+      "label": "Period",
+      "today": "Today",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "month": "This month",
+      "all": "All time",
+      "custom": "Dates"
+    },
+    "from": "From",
+    "to": "To",
+    "statusLabel": "Status",
+    "patientFilter": "Patient: {name} ({mrn})",
+    "patientFilterShort": "One patient",
+    "summary": "Visits: {total} · Patients: {patients}",
+    "columns": {
+      "when": "Date and time",
+      "patient": "Patient",
+      "practitioner": "Practitioner",
+      "reason": "Complaint and diagnosis",
+      "status": "Status"
+    },
+    "none": "No visits match these filters.",
+    "perPage": "Rows per page",
+    "view": "View the visit of {name}",
+    "allVisits": "All visits of this patient",
+    "detail": {
+      "title": "Visit",
+      "when": "Started",
+      "practitioner": "Practitioner",
+      "site": "Site",
+      "complaint": "Chief complaint",
+      "timeline": "Status timeline",
+      "events": {
+        "checkedIn": "Checked in ({label})",
+        "called": "Called to the consulting room",
+        "started": "Consultation started",
+        "signed": "Signed (version {n})",
+        "corrected": "Corrected (version {n})",
+        "addendum": "Addendum",
+        "supplementary": "Addendum: prescription added after sign-off",
+        "closed": "Closed",
+        "cancelled": "Cancelled"
+      },
+      "by": "by {name}",
+      "diagnoses": "Diagnoses",
+      "noDiagnoses": "No diagnosis recorded.",
+      "prescriptions": "Prescriptions",
+      "noPrescriptions": "No prescriptions.",
+      "lines": "Lines: {n}",
+      "invoice": "Invoice",
+      "noInvoice": "Not invoiced yet.",
+      "total": "Total",
+      "balance": "Balance",
+      "payment": {
+        "unpaid": "Unpaid",
+        "partial": "Partly paid",
+        "paid": "Paid"
+      },
+      "openRecord": "Open consultation record",
+      "openPatient": "Patient page",
+      "openInvoice": "Open invoice"
+    },
+    "rangeBoth": "{from} to {to}",
+    "rangeFrom": "From {from}",
+    "rangeTo": "Until {to}",
+    "rangeInvalid": "The first date must not be after the last date."
   }
 }

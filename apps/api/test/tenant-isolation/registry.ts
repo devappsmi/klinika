@@ -178,6 +178,8 @@ export const ENDPOINTS: EndpointSpec[] = [
   E('POST', '/v1/patients/:id/history', ['clinical.write', 'clinical.write_authorized_sections'], (_s, o) => ({ method: 'POST', url: `/v1/patients/${o.clinical.patientId}/history`, payload: { kind: 'surgery', description: 'pwned' } })),
   E('PATCH', '/v1/patients/:id/history/:entryId', ['clinical.write', 'clinical.write_authorized_sections'], (_s, o) => ({ method: 'PATCH', url: `/v1/patients/${o.clinical.patientId}/history/${o.clinical.historyId}`, payload: { status: 'resolved' } })),
   E('GET', '/v1/patients/:id/encounters', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/patients/${o.clinical.patientId}/encounters` })),
+  E('GET', '/v1/visits', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/visits?q=${encodeURIComponent(o.marker)}&period=all` })),
+  E('GET', '/v1/visits/:id', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/visits/${o.clinical.encounterId}` })),
   E('GET', '/v1/patients/:id/vitals', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/patients/${o.clinical.patientId}/vitals` })),
   E('GET', '/v1/patients/:id/prescriptions', ['prescriptions.read', 'clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/patients/${o.clinical.patientId}/prescriptions` })),
 

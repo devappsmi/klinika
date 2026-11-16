@@ -293,6 +293,26 @@ Aturan penting:
 - **Obat yang terlewat setelah tanda tangan** (§8): *Add prescription after sign-off* di kunjungan yang finalized atau amended. Kunjungan itu sendiri tidak berubah; adendum otomatis mencatat nomor resep, alasan, dan obatnya.
 - **Akses baca rekam medis dicatat** di audit (kategori *read*).
 
+### Daftar kunjungan (menu *Visits*)
+
+Satu tempat untuk melihat siapa saja yang berkunjung, dari semua pasien:
+
+```mermaid
+flowchart LR
+    A[Menu Visits] --> B[Cari: nama, MRN, telepon,<br/>dokter, keluhan, diagnosis]
+    A --> C[Periode: hari ini, 7 hari, 30 hari,<br/>bulan ini, semua, atau tanggal sendiri]
+    A --> D[Status: triase, berjalan, ditandatangani,<br/>dikoreksi, ditutup, batal]
+    A --> E[Per pasien: dari halaman pasien<br/>All visits of this patient]
+    B & C & D & E --> F[Daftar: waktu, pasien, dokter,<br/>keluhan dan diagnosis, status]
+    F --> G[Detail: status dan linimasa,<br/>diagnosis, resep dan penyerahan obat, invoice]
+    G --> H[Open consultation record:<br/>isi rekam medis]
+```
+
+- **Siapa:** yang boleh membaca rekam medis (`clinical.read`: dokter, perawat, administrator), hanya untuk lokasi tempat ia bekerja. Resepsionis, kasir, apoteker, dan manajer tidak melihat menu ini. Invoice di detail hanya tampil bila pengguna juga boleh membaca invoice.
+- **Periode dihitung menurut hari kalender lokasi kunjungan** (zona waktu lokasi), bukan zona server. Bawaan menu: 7 hari terakhir; dari halaman pasien: semua kunjungan pasien itu.
+- **Detail tidak memuat isi rekam medis** (catatan SOAP, tanda vital, alergi, teks adendum, baris resep): itu ada di layar konsultasi, satu tombol dari detail. Keluhan utama dan diagnosis ikut tampil. Linimasa menunjukkan kapan dan oleh siapa: daftar antrean dan panggilan, mulai konsultasi, tanda tangan, koreksi, adendum (yang mengumumkan resep tambahan diberi tanda), ditutup atau dibatalkan (dengan alasannya).
+- **Membuka daftar dan detail tercatat** di audit (kategori *read*; jumlah dan filter yang dipakai, tidak pernah teks pencarian).
+
 ---
 
 ## 8. Resep
