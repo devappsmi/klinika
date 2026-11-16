@@ -44,7 +44,7 @@ function openTest(test: DiagnosticTest | null) {
   dialog.value = true;
 }
 const toNumber = (v: number | string | null) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const loincOk = (v: string) => v.trim() === '' || /^[0-9]{1,5}-[0-9]$/.test(v.trim());
+const loincOk = (v: string) => v.trim() === '' || /^[0-9]{1,7}-[0-9]$/.test(v.trim());
 const loincRule = (v: string) => loincOk(v) || t('orders.catalog.loincInvalid');
 const rangeBad = (a: AnalyteForm) => toNumber(a.refLow) !== null && toNumber(a.refHigh) !== null && toNumber(a.refLow)! > toNumber(a.refHigh)!;
 const valid = computed(() => form.name.trim() !== '' && (editing.value || form.code.trim() !== '') && loincOk(form.loincCode) && form.analytes.every((a) => a.name.trim() !== '' && loincOk(a.loincCode) && !rangeBad(a)));

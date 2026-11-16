@@ -39,6 +39,26 @@ describe('full data export (FR-PLT-015)', () => {
     expect((await h.as(a.doctor, { method: 'POST', url: '/v1/data-export' })).statusCode).toBe(403);
   });
 
+  it('test orders: results and the outside PDF reports are exported (the file as hex), described, and nothing of the other clinic', async () => {
+    const files = await exportOf(a, 'csv');
+    for (const f of ['diagnostic_test', 'diagnostic_test_analyte', 'partner_lab', 'diagnostic_order', 'diagnostic_result', 'diagnostic_attachment']) expect(files.has(`tables/${f}.csv`), f).toBe(true);
+    const att = parseCsv(files.get('tables/diagnostic_attachment.csv')!.toString());
+    const head = att[0]!.cells;
+    const row = att.find((r) => r.cells[head.indexOf('id')] === a.orders.attachmentId)!;
+    expect(row, 'the seeded report').toBeTruthy();
+    expect(row.cells[head.indexOf('content_type')]).toBe('application/pdf');
+    expect(row.cells[head.indexOf('data')]).toMatch(/^\\x25504446/); // "%PDF" as hex
+    const readme = files.get('README.md')!.toString();
+    expect(readme).toMatch(/\| `diagnostic_attachment` \| \d+ \| Outside PDF reports/); // described, not a blank cell
+    expect(readme).toContain('Binary columns');
+    const all = [...files.values()].map((x) => x.toString()).join('\n');
+    const theirs = [b.orders.testId, b.orders.orderId, b.orders.resultedOrderId, b.orders.attachmentId, b.orders.labId];
+    expect(theirs.filter((n) => all.includes(n))).toEqual([]);
+    // JSON Lines carry the file too.
+    const lines = (await exportOf(a, 'jsonl')).get('tables/diagnostic_attachment.jsonl')!.toString().trim().split('\n').map((l) => JSON.parse(l) as { id: string; data: string });
+    expect(lines.find((l) => l.id === a.orders.attachmentId)!.data).toMatch(/^\\x25504446/);
+  });
+
   it('CSV: one file per table, documented and verifiable, the clinic’s own rows only, no credentials', async () => {
     const files = await exportOf(a, 'csv');
     for (const f of ['tables/patient.csv', 'tables/organization.csv', 'tables/app_user.csv', 'tables/audit_event.csv', 'schema.json', 'README.md', 'manifest.json', 'SHA256SUMS']) expect(files.has(f), f).toBe(true);

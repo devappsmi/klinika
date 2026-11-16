@@ -45,6 +45,18 @@ describe('orders and results', () => {
     expect(r.statusCode, r.body).toBe(201);
     return json(r);
   };
+  /** A user with the Clinic Manager role: reads the audit trail but holds no clinical.read. */
+  const makeManager = async (): Promise<TestUser> => {
+    const email = `manager-${run}-${Math.random().toString(36).slice(2, 6)}@example.test`;
+    const r = await as(t.admin, 'POST', '/v1/users', { email, displayName: `Manager ${run}`, roleIds: [t.roleIds.manager!] });
+    expect(r.statusCode, r.body).toBe(201);
+    const u: TestUser = { userId: json(r).user.id, email, password: json(r).temporaryPassword, roleKey: 'manager', cookie: '' };
+    u.cookie = await h.login(t, u);
+    const pw = `manager-Passphrase-${run}!`;
+    expect((await as(u, 'POST', '/v1/auth/password/change', { currentPassword: u.password, newPassword: pw })).statusCode).toBe(204);
+    u.password = pw;
+    return u;
+  };
   const openVisit = async (patientId?: string) => {
     const pid = patientId ?? (await newPatient()).id;
     const e = await as(t.doctor, 'POST', '/v1/encounters', { patientId: pid });
@@ -116,6 +128,17 @@ describe('orders and results', () => {
         expect((await as(t.doctor, method, url, payload)).statusCode, `${method} ${url}`).toBe(403);
       }
       expect((await as(t.staff, 'GET', '/v1/diagnostic-tests')).statusCode).toBe(403);
+    });
+
+    it('accepts a LOINC code of up to seven digits before the hyphen, finds a test by its code, and refuses a NUL in what is typed', async () => {
+      const code = `ZQ${run}${seq++}`;
+      const ok = await as(t.admin, 'POST', '/v1/diagnostic-tests', { code, name: 'Plain name', category: 'laboratory', loincCode: '1234567-8', analytes: [{ name: 'x', loincCode: '1234567-8' }] });
+      expect(ok.statusCode, ok.body).toBe(201);
+      expect((await as(t.admin, 'POST', '/v1/diagnostic-tests', { code: uniq('L'), name: 'Too long', category: 'laboratory', loincCode: '12345678-9' })).statusCode).toBe(400);
+      expect((json(await as(t.doctor, 'GET', `/v1/diagnostic-tests?q=${code.toLowerCase()}`)) as unknown as any[]).map((x) => x.id)).toEqual([json(ok).id]);
+      expect((await as(t.doctor, 'GET', `/v1/diagnostic-tests?q=${encodeURIComponent('a\u0000b')}`)).statusCode).toBe(400);
+      expect((await as(t.admin, 'POST', '/v1/diagnostic-tests', { code: uniq('N'), name: 'Nul\u0000name', category: 'laboratory' })).statusCode).toBe(400);
+      expect((await as(t.admin, 'POST', '/v1/partner-labs', { name: `Nul\u0000${uniq('lab')}` })).statusCode).toBe(400);
     });
 
     it('refuses a code that is not a LOINC code, a range upside down, and a second test with the same code', async () => {
@@ -242,6 +265,31 @@ describe('orders and results', () => {
       expect((await as(t.doctor, 'POST', `/v1/encounters/${v.id}/cancel`, { reason: 'Registered in error' })).statusCode).toBe(200);
     });
 
+    it('takes an upper-case id, and a NUL in a note or a reason is a 400, not a server error', async () => {
+      const test = await hb();
+      const v = await openVisit();
+      const made = await as(t.doctor, 'POST', `/v1/encounters/${v.id}/orders`, { testIds: [test.id.toUpperCase()] });
+      expect(made.statusCode, made.body).toBe(201);
+      expect((await as(t.doctor, 'POST', `/v1/encounters/${v.id}/orders`, { testIds: [test.id], note: 'a\u0000b' })).statusCode).toBe(400);
+      const [o] = await order(v.id, [test.id]);
+      expect((await as(t.doctor, 'POST', `/v1/orders/${o!.id}/cancel`, { reason: 'bad\u0000reason' })).statusCode).toBe(400);
+      expect((await result(o!.id, [{ name: 'x\u0000y', valueText: 'ok' }])).statusCode).toBe(400);
+      expect((await result(o!.id, [{ name: 'x', valueText: 'o\u0000k' }])).statusCode).toBe(400);
+      expect((await view(o!.id)).order.status).toBe('ordered');
+    });
+
+    it('a visit with a result is signed, never cancelled: the message says which rule, and an open order is told apart', async () => {
+      const test = await hb();
+      const v = await openVisit();
+      const [o] = await order(v.id, [test.id]);
+      const open = await as(t.doctor, 'POST', `/v1/encounters/${v.id}/cancel`, { reason: 'Registered in error' });
+      expect(json(open).code).toBe('ENCOUNTER_HAS_ORDERS');
+      await result(o!.id, [{ analyteId: test.analytes[0].id, valueNumeric: 14 }]);
+      const resulted = await as(t.doctor, 'POST', `/v1/encounters/${v.id}/cancel`, { reason: 'Registered in error' });
+      expect(resulted.statusCode).toBe(409);
+      expect(json(resulted).code).toBe('ENCOUNTER_HAS_RESULTS');
+    });
+
     it('needs the permission to write the record to order; reading needs the permission to read it', async () => {
       const v = await openVisit();
       expect((await as(t.staff, 'POST', `/v1/encounters/${v.id}/orders`, { testIds: [t.orders.testId] })).statusCode).toBe(403);
@@ -291,6 +339,28 @@ describe('orders and results', () => {
       const flags = Object.fromEntries((await view(o!.id)).results.map((r: any) => [r.name, r.flag]));
       expect(flags).toEqual({ A: 'normal', B: 'high', C: 'low', D: 'normal', E: 'abnormal', F: null });
       expect(json(done).flaggedCount).toBe(3);
+    });
+
+    it('a finding with no flag stated is stored unflagged — never "normal" by default', async () => {
+      const xr = await makeTest({ category: 'radiology', name: uniq('Skull X-ray ') });
+      const v = await openVisit();
+      const [o] = await order(v.id, [xr.id]);
+      const done = await result(o!.id, [{ name: 'Impression', valueText: 'Fracture of the left parietal bone' }]);
+      expect(done.statusCode, done.body).toBe(200);
+      expect((await view(o!.id)).results[0].flag).toBeNull();
+      expect(json(done).flaggedCount).toBe(0);
+    });
+
+    it('answers a step with the true counts of the order', async () => {
+      const test = await hb();
+      const v = await openVisit();
+      const [a, b] = [(await order(v.id, [test.id]))[0]!, (await order(v.id, [test.id]))[0]!];
+      expect((await upload(a.id, pdf('before start'))).statusCode).toBe(201);
+      expect(json(await as(t.doctor, 'POST', `/v1/orders/${a.id}/start`))).toMatchObject({ status: 'in_progress', reportCount: 1, lineCount: 0 });
+      const done = await result(a.id, [{ analyteId: test.analytes[0].id, valueNumeric: 17 }]);
+      expect(json(done)).toMatchObject({ status: 'resulted', lineCount: 1, flaggedCount: 1, reportCount: 1 });
+      expect((await upload(b.id, pdf('before cancel'))).statusCode).toBe(201);
+      expect(json(await as(t.doctor, 'POST', `/v1/orders/${b.id}/cancel`, { reason: 'Ordered by mistake' }))).toMatchObject({ status: 'cancelled', reportCount: 1 });
     });
 
     it('a line that is not one of the test’s measures carries its own name (a radiology finding)', async () => {
@@ -464,6 +534,20 @@ describe('orders and results', () => {
       expect(json(eleventh).code).toBe('ATTACHMENT_LIMIT');
     });
 
+    it('no report is attached after the result was marked as read — the doctor read it as it was', async () => {
+      const test = await hb();
+      const v = await openVisit();
+      const [o] = await order(v.id, [test.id]);
+      expect((await upload(o!.id, pdf('the report'), 'fileName=a.pdf&markResulted=true')).statusCode).toBe(201);
+      expect((await as(t.doctor, 'POST', `/v1/orders/${o!.id}/acknowledge`)).statusCode).toBe(200);
+      const late = await upload(o!.id, pdf('a late page'));
+      expect(late.statusCode).toBe(409);
+      expect(json(late).code).toBe('ORDER_STATE');
+      expect(json(late).message).toMatch(/marked as read/);
+      expect((await view(o!.id)).reports).toHaveLength(1);
+      await expect(sqlAsTenant(`insert into diagnostic_attachment (organization_id, order_id, file_name, content_type, size_bytes, sha256, data, uploaded_by) values ($1, $2, 'late.pdf', 'application/pdf', 20, $3, $4, $5)`, [t.id, o!.id, createHash('sha256').update('late').digest('hex'), pdf('late'), t.doctor.userId])).rejects.toThrow(/marked as read/);
+    });
+
     it('result lines may be left out when a report is already attached; not otherwise', async () => {
       const test = await hb();
       const v = await openVisit();
@@ -500,6 +584,29 @@ describe('orders and results', () => {
       }
       expect((await events('order.report_downloaded', 'read')).some((e) => e.resourceId === o!.id)).toBe(true);
       expect((await events('order.created')).some((e) => e.resourceId === o!.id)).toBe(true);
+    });
+  });
+
+  describe('audit trail', () => {
+    it('a reader without clinical access (the manager) sees that an order changed, by whom and which fields — not the test, the reason or the file', async () => {
+      const manager = await makeManager();
+      const test = await hb();
+      const v = await openVisit();
+      const [o] = await order(v.id, [test.id], { note: `Private note ${run}` });
+      await as(t.doctor, 'POST', `/v1/orders/${o!.id}/cancel`, { reason: `Sensitive reason ${run}` });
+      const rows = async (u: TestUser, action: string) => (json(await as(u, 'GET', `/v1/audit-events?action=${action}&limit=100`)) as unknown as any[]).filter((e) => e.resourceId === o!.id);
+
+      const seenByManager = [...(await rows(manager, 'order.created')), ...(await rows(manager, 'order.cancelled'))];
+      expect(seenByManager).toHaveLength(2);
+      const text = JSON.stringify(seenByManager);
+      expect(text).not.toContain(test.name);
+      expect(text).not.toContain(`Sensitive reason ${run}`);
+      expect(text).not.toContain(`Private note ${run}`);
+      expect(seenByManager.every((e) => e.newValue?.redacted === true && e.actorUserId === t.doctor.userId)).toBe(true);
+
+      // The administrator holds clinical.read: the values are there.
+      const seenByAdmin = JSON.stringify(await rows(t.admin, 'order.cancelled'));
+      expect(seenByAdmin).toContain(`Sensitive reason ${run}`);
     });
   });
 
@@ -613,6 +720,8 @@ describe('orders and results', () => {
       const line = (analyte: string | null, value: number, flag: string | null, id = o!.id) =>
         sqlAsTenant(`insert into diagnostic_result (organization_id, order_id, analyte_id, name, value_numeric, ref_low, ref_high, flag, sort, created_by) values ($1, $2, $3, 'x', $4, 12, 16, $5, 0, $6)`, [t.id, id, analyte, value, flag, t.doctor.userId]);
       await expect(line(null, 3, 'normal')).rejects.toThrow(/check constraint/);
+      await expect(line(null, 3, null)).rejects.toThrow(/check constraint/); // unflagged is no better than normal
+      await expect(line(null, 20, null)).rejects.toThrow(/check constraint/);
       await expect(line(null, 20, 'low')).rejects.toThrow(/check constraint/);
       await expect(line(other.analytes[0].id, 14, 'normal')).rejects.toThrow(/measure of the ordered test/);
       expect((await line(null, 14, 'normal')).rowCount).toBe(1);

@@ -16,15 +16,22 @@ const orders = ref<OrderSummary[]>([]);
 const loadError = ref<string | null>(null);
 const detailId = ref<string | null>(null);
 
-async function load() {
+let seq = 0;
+async function load(fresh = false) {
+  const mine = ++seq; // an answer for a visit we have left must not fill this one
   loadError.value = null;
+  if (fresh) orders.value = [];
   try {
-    orders.value = await apiCall<OrderSummary[]>(`/v1/encounters/${props.encounterId}/orders`);
+    const rows = await apiCall<OrderSummary[]>(`/v1/encounters/${props.encounterId}/orders`);
+    if (mine === seq) orders.value = rows;
   } catch (e) {
-    loadError.value = describe(e);
+    if (mine === seq) {
+      orders.value = [];
+      loadError.value = describe(e);
+    }
   }
 }
-watch(() => props.encounterId, load, { immediate: true });
+watch(() => props.encounterId, () => load(true), { immediate: true });
 const changed = async () => {
   await load();
   emit('changed');

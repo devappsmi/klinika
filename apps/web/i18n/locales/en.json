@@ -818,7 +818,7 @@
       "ORDER_STATE": "The order is not in a state that allows that.",
       "ORDER_LOCKED": "A resulted order cannot be changed.",
       "ALREADY_ACKNOWLEDGED": "This result was marked as read already.",
-      "ENCOUNTER_HAS_ORDERS": "Cancel the test orders of this visit first.",
+      "ENCOUNTER_HAS_ORDERS": "Cancel the open test orders of this visit first.",
       "TEST_INVALID": "A test is not in the active catalog.",
       "LAB_INVALID": "The partner lab is not in the active list.",
       "ANALYTE_INVALID": "A result line is for a measure that does not belong to this test.",
@@ -834,7 +834,8 @@
       "ORDER_NOT_FOUND": "Order not found.",
       "TEST_NOT_FOUND": "Test not found.",
       "LAB_NOT_FOUND": "Partner lab not found.",
-      "REPORT_NOT_FOUND": "Report not found."
+      "REPORT_NOT_FOUND": "Report not found.",
+      "ENCOUNTER_HAS_RESULTS": "A test of this visit has a result, so the visit cannot be cancelled. Sign it instead."
     },
     "patient": {
       "mrn": "MRN",

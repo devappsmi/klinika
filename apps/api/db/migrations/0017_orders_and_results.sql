@@ -33,7 +33,7 @@ CREATE TABLE diagnostic_test (
   code             text NOT NULL CHECK (length(code) BETWEEN 1 AND 40),
   name             text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
   category         text NOT NULL CHECK (category IN ('laboratory', 'radiology')),
-  loinc_code       text CHECK (loinc_code IS NULL OR loinc_code ~ '^[0-9]{1,5}-[0-9]$'),
+  loinc_code       text CHECK (loinc_code IS NULL OR loinc_code ~ '^[0-9]{1,7}-[0-9]$'),
   active           boolean NOT NULL DEFAULT true,
   name_search      text GENERATED ALWAYS AS (lower(code || ' ' || name)) STORED,
   created_at       timestamptz NOT NULL DEFAULT now(),
@@ -52,7 +52,7 @@ CREATE TABLE diagnostic_test_analyte (
   organization_id  uuid NOT NULL REFERENCES organization(id) ON DELETE RESTRICT,
   test_id          uuid NOT NULL,
   name             text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
-  loinc_code       text CHECK (loinc_code IS NULL OR loinc_code ~ '^[0-9]{1,5}-[0-9]$'),
+  loinc_code       text CHECK (loinc_code IS NULL OR loinc_code ~ '^[0-9]{1,7}-[0-9]$'),
   unit             text CHECK (unit IS NULL OR length(unit) <= 30),
   ref_low          numeric(18,6),
   ref_high         numeric(18,6),
@@ -237,7 +237,7 @@ CREATE TABLE diagnostic_result (
   order_id         uuid NOT NULL,
   analyte_id       uuid,
   name             text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
-  loinc_code       text CHECK (loinc_code IS NULL OR loinc_code ~ '^[0-9]{1,5}-[0-9]$'),
+  loinc_code       text CHECK (loinc_code IS NULL OR loinc_code ~ '^[0-9]{1,7}-[0-9]$'),
   value_numeric    numeric(18,6),
   value_text       text CHECK (value_text IS NULL OR length(value_text) <= 4000),
   unit             text CHECK (unit IS NULL OR length(unit) <= 30),
@@ -254,8 +254,8 @@ CREATE TABLE diagnostic_result (
   CHECK (ref_low IS NULL OR ref_high IS NULL OR ref_low <= ref_high),
   -- A number outside its reference range is flagged: it cannot be stored as normal or unflagged.
   CHECK (value_numeric IS NULL
-         OR ((ref_low IS NULL OR value_numeric >= ref_low OR flag = 'low')
-         AND (ref_high IS NULL OR value_numeric <= ref_high OR flag = 'high')))
+         OR ((ref_low IS NULL OR value_numeric >= ref_low OR flag IS NOT DISTINCT FROM 'low')
+         AND (ref_high IS NULL OR value_numeric <= ref_high OR flag IS NOT DISTINCT FROM 'high')))
 );
 CREATE INDEX diagnostic_result_order_idx ON diagnostic_result (organization_id, order_id, sort);
 SELECT app.enable_tenant_rls('diagnostic_result');
@@ -301,10 +301,16 @@ SELECT app.enable_tenant_rls('diagnostic_attachment');
 CREATE OR REPLACE FUNCTION app.diagnostic_attachment_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   v_status text;
+  v_read   timestamptz;
 BEGIN
-  SELECT status INTO v_status FROM diagnostic_order WHERE id = NEW.order_id FOR SHARE;
+  -- The order row is locked, so two reports inserted at the same moment cannot both pass the count below.
+  SELECT status, acknowledged_at INTO v_status, v_read FROM diagnostic_order WHERE id = NEW.order_id FOR UPDATE;
   IF v_status IS NULL OR v_status = 'cancelled' THEN
     RAISE EXCEPTION 'ORDER_STATE: a report is attached to an order that is not cancelled' USING ERRCODE = 'UC001';
+  END IF;
+  -- The doctor has read the result as it was: a report that arrives later would change it without anyone noticing.
+  IF v_read IS NOT NULL THEN
+    RAISE EXCEPTION 'ORDER_STATE: no report is attached after the result was marked as read' USING ERRCODE = 'UC001';
   END IF;
   IF (SELECT count(*) FROM diagnostic_attachment WHERE order_id = NEW.order_id) >= 10 THEN
     RAISE EXCEPTION 'ATTACHMENT_LIMIT: at most ten reports are attached to an order' USING ERRCODE = 'UC001';

@@ -58,6 +58,12 @@ const DESCRIPTIONS: Record<string, string> = {
   encounter_procedure: 'Procedures of encounters',
   vital_sign: 'Vital signs',
   prescription: 'Prescriptions',
+  diagnostic_test: 'Catalog of laboratory and radiology tests (with LOINC codes)',
+  diagnostic_test_analyte: 'Measures of each catalog test: unit and reference range',
+  partner_lab: 'Outside laboratories an order can be sent to',
+  diagnostic_order: 'Laboratory and radiology orders of visits, with their steps and who read the result',
+  diagnostic_result: 'Result lines of orders: value, unit, reference range and flag',
+  diagnostic_attachment: 'Outside PDF reports attached to orders (file content as hex text)',
   prescription_item: 'Prescription lines',
   queue_ticket: 'Queue tickets',
   appointment: 'Appointments',
@@ -174,8 +180,11 @@ async function* tableText(tx: Tx, t: TableInfo, format: 'csv' | 'jsonl', counter
   const cursor = `export_${t.name}`;
   await tx.execute(sql.raw(`declare ${ident(cursor)} no scroll cursor for ${select}`));
   if (format === 'csv') yield `${t.columns.map((c) => c.name).join(',')}\r\n`;
+  // A binary column (an outside PDF report, up to 5 MB, twice that as hex text) is read one row at a time: a batch of 2000
+  // of them would not fit in memory.
+  const batch = t.columns.some((c) => c.type === 'bytea') ? 1 : FETCH;
   for (;;) {
-    const r = await tx.execute<Record<string, string | null>>(sql.raw(`fetch ${FETCH} from ${ident(cursor)}`));
+    const r = await tx.execute<Record<string, string | null>>(sql.raw(`fetch ${batch} from ${ident(cursor)}`));
     if (!r.rows.length) break;
     counter.rows += r.rows.length;
     yield format === 'csv'
@@ -198,6 +207,7 @@ function readme(meta: { clinic: string; exportedAt: string; format: 'csv' | 'jso
           '- An **empty cell is NULL**; an empty text is written `""`. Values are exactly as stored: no spreadsheet formula guard is added.',
           '- Booleans are `true`/`false`. Dates are `YYYY-MM-DD`; timestamps are ISO 8601 in UTC (`2026-10-25T03:04:05.123+00:00`).',
           '- JSON columns (addresses, settings, audit values) and arrays are written as JSON text. Columns the database computes (search keys) are left out.',
+          '- Binary columns (the PDF reports attached to orders) are written as hexadecimal text starting with `\\x`.',
         ]
       : [
           '- One JSON Lines file per table in `tables/` (UTF-8): one JSON object per line, keys = column names, NULL = `null`.',

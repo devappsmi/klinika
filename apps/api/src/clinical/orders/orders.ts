@@ -35,9 +35,10 @@ const OPEN = ['ordered', 'in_progress'];
 
 const CreateOrdersSchema = z
   .object({
-    testIds: z.array(z.string().uuid()).min(1).max(20),
+    // Ids are compared as text with what the database returns (lower case), so a client's upper-case uuid is folded first.
+    testIds: z.array(z.string().uuid().transform((v) => v.toLowerCase())).min(1).max(20),
     destination: z.enum(['internal', 'partner']).default('internal'),
-    partnerLabId: z.string().uuid().optional().nullable().transform((v) => v ?? null),
+    partnerLabId: z.string().uuid().transform((v) => v.toLowerCase()).optional().nullable().transform((v) => v ?? null),
     note: OptText(500),
   })
   .refine((d) => new Set(d.testIds).size === d.testIds.length, { message: 'A test is ordered once', path: ['testIds'] })
@@ -311,7 +312,7 @@ export class OrdersService {
         if (o.status !== 'ordered') throw new ConflictException({ code: 'ORDER_STATE', message: `A ${o.status} order cannot be started` });
         const [after] = await tx.update(diagnosticOrder).set({ status: 'in_progress', inProgressAt: new Date(), inProgressBy: p.userId, rowVersion: o.rowVersion + 1 }).where(eq(diagnosticOrder.id, id)).returning();
         await this.audit.record(tx, { action: 'order.in_progress', category: 'change', resourceType: 'diagnostic_order', resourceId: id, oldValue: { status: o.status }, newValue: { status: 'in_progress' }, metadata: { patientId: o.patientId, number: o.number } });
-        return this.summary(after!, undefined);
+        return this.summary(after!, (await this.counts(tx, [id])).get(id));
       });
     } catch (e) {
       if (e instanceof ConflictException) throw e;
@@ -327,7 +328,7 @@ export class OrdersService {
         this.mustBeOpen(o);
         const [after] = await tx.update(diagnosticOrder).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: p.userId, cancelReason: reason, rowVersion: o.rowVersion + 1 }).where(eq(diagnosticOrder.id, id)).returning();
         await this.audit.record(tx, { action: 'order.cancelled', category: 'change', resourceType: 'diagnostic_order', resourceId: id, oldValue: { status: o.status }, newValue: { status: 'cancelled', reason }, metadata: { patientId: o.patientId, number: o.number } });
-        return this.summary(after!, undefined);
+        return this.summary(after!, (await this.counts(tx, [id])).get(id));
       });
     } catch (e) {
       if (e instanceof ConflictException) throw e;
@@ -373,7 +374,7 @@ export class OrdersService {
         const [after] = await tx.update(diagnosticOrder).set({ status: 'resulted', resultedAt: new Date(), resultedBy: p.userId, rowVersion: o.rowVersion + 1 }).where(eq(diagnosticOrder.id, id)).returning();
         const flagged = values.filter((v) => v.flag === 'low' || v.flag === 'high' || v.flag === 'abnormal').length;
         await this.audit.record(tx, { action: 'order.resulted', category: 'change', resourceType: 'diagnostic_order', resourceId: id, oldValue: { status: o.status }, newValue: { status: 'resulted', lines: values.length, flagged }, metadata: { patientId: o.patientId, number: o.number } });
-        return this.summary(after!, { lines: values.length, flagged, reports: 0 });
+        return this.summary(after!, (await this.counts(tx, [id])).get(id));
       });
     } catch (e) {
       if (e instanceof ConflictException || e instanceof BadRequestException) throw e;

@@ -50,8 +50,10 @@ async function load(keep = false) {
     const d = await apiCall<OrderDetail>(`/v1/orders/${id.value}`);
     if (mine !== seq) return;
     detail.value = d;
-    rows.value = d.analytes.map((analyte) => ({ analyte, value: '', abnormal: null }));
-    extras.value = [];
+    // Read again after a step (start, attach): what was typed for the same order stays.
+    const typed = keep ? new Map(rows.value.map((r) => [r.analyte.id, r])) : new Map<string, Row>();
+    rows.value = d.analytes.map((analyte) => ({ analyte, value: typed.get(analyte.id)?.value ?? '', abnormal: typed.get(analyte.id)?.abnormal ?? null }));
+    if (!keep) extras.value = [];
     file.value = null;
     reportIsResult.value = false;
   } catch (e) {
@@ -94,7 +96,8 @@ const lines = computed(() => [
     const n = isNumeric(r.analyte) ? Number(v) : NaN;
     return Number.isFinite(n) ? { analyteId: r.analyte.id, valueNumeric: n } : { analyteId: r.analyte.id, valueText: v, ...(r.abnormal === null ? {} : { abnormal: r.abnormal }) };
   }),
-  ...extras.value.filter((x) => x.name.trim() && x.text.trim()).map((x) => ({ name: x.name.trim(), valueText: x.text.trim(), abnormal: x.abnormal })),
+  // Unticked states nothing: the line is stored without a flag, never as "normal" by default.
+  ...extras.value.filter((x) => x.name.trim() && x.text.trim()).map((x) => ({ name: x.name.trim(), valueText: x.text.trim(), ...(x.abnormal ? { abnormal: true } : {}) })),
 ]);
 /** A number measure typed as something that is not a number is a mistake to fix, not a text to save. */
 const badNumbers = computed(() => filled.value.some((r) => isNumeric(r.analyte) && !Number.isFinite(Number(r.value.trim()))));

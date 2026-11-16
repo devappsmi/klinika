@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Injectable, Param, Patch, Post, Query } from '@nestjs/common';
-import { and, asc, eq, ilike, inArray } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditService } from '../../audit/audit.service.js';
 import { RequirePermission } from '../../authz/require-permission.decorator.js';
@@ -14,7 +14,7 @@ import { notFound, rethrowDbGuard } from '../clinical-common.js';
 export const Loinc = z
   .string()
   .trim()
-  .regex(/^[0-9]{1,5}-[0-9]$/, 'A LOINC code looks like 2345-7')
+  .regex(/^[0-9]{1,7}-[0-9]$/, 'A LOINC code looks like 2345-7')
   .optional()
   .nullable()
   .transform((v) => v ?? null);
@@ -45,13 +45,13 @@ const CreateTestSchema = z.object({
 const UpdateTestSchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   category: z.enum(DIAGNOSTIC_CATEGORIES).optional(),
-  loincCode: z.string().trim().regex(/^[0-9]{1,5}-[0-9]$/, 'A LOINC code looks like 2345-7').nullable().optional(),
+  loincCode: z.string().trim().regex(/^[0-9]{1,7}-[0-9]$/, 'A LOINC code looks like 2345-7').nullable().optional(),
   active: z.boolean().optional(),
   /** The whole list: lines with an id are updated, lines without are added, lines left out are switched off. */
   analytes: z.array(AnalyteSchema).max(60).optional(),
 });
 const TestQuery = z.object({
-  q: z.string().trim().max(100).optional().transform((v) => v || undefined),
+  q: z.string().trim().max(100).refine((v) => !v.includes('\u0000'), 'not text').optional().transform((v) => v || undefined),
   category: z.enum(DIAGNOSTIC_CATEGORIES).optional(),
   all: z.enum(['true', 'false']).default('false'),
 });
@@ -100,7 +100,7 @@ export class DiagnosticCatalogService {
       const where = [
         ...(all ? [] : [eq(diagnosticTest.active, true)]),
         ...(q.category ? [eq(diagnosticTest.category, q.category)] : []),
-        ...(q.q ? [ilike(diagnosticTest.name, `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)] : []),
+        ...(q.q ? [or(ilike(diagnosticTest.name, `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`), ilike(diagnosticTest.code, `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`))] : []),
       ];
       const rows = await tx.select().from(diagnosticTest).where(and(...where)).orderBy(asc(diagnosticTest.category), asc(diagnosticTest.name)).limit(500);
       const analytes = rows.length ? await tx.select().from(diagnosticTestAnalyte).where(and(inArray(diagnosticTestAnalyte.testId, rows.map((r) => r.id)), ...(all ? [] : [eq(diagnosticTestAnalyte.active, true)]))) : [];

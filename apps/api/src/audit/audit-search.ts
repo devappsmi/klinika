@@ -119,7 +119,7 @@ export type AuditRow = {
  * by whom, to which record and which fields — never the clinical values themselves. A reader who
  * does hold clinical.read gets the values, and that read is itself recorded (AuditService.search).
  */
-const CLINICAL_ACTION = /^(encounter|diagnosis|procedure|vitals|allergy|history|prescription)\./;
+const CLINICAL_ACTION = /^(encounter|diagnosis|procedure|vitals|allergy|history|prescription|order)\./;
 const SAFE_METADATA = new Set(['patientId', 'encounterId', 'queueTicketId', 'panelId', 'version', 'results', 'mine', 'status', 'kind', 'licenceWarning', 'allergyOverride', 'allergyMatches', 'matches']);
 
 const fieldsOf = (v: unknown) => (v && typeof v === 'object' ? (Array.isArray(v) ? { redacted: true, entries: v.length } : { redacted: true, fields: Object.keys(v) }) : v === null || v === undefined ? v : { redacted: true });
