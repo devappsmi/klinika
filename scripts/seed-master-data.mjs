@@ -50,7 +50,6 @@ Options
   --dry-run                show what would be created; changes no clinic data (it still signs in
                            and runs the import's dry-run check, both of which are audited)
   --any-currency           load the rupiah numbers into a clinic that is not in IDR
-  --help
   --help`;
 
 // ---- arguments -------------------------------------------------------------------------------

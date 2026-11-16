@@ -16,10 +16,10 @@
 
 ## 0zb. Katalog pemeriksaan contoh di skrip seed — 16 Nov
 
-**Permintaan PO (Firman, 16 Nov):** setelah mencoba dialog *Order tests* pada klinik yang katalognya masih kosong, "tambahkan pemeriksaan contoh ke skrip seed". PR #21 (order & hasil penunjang) sudah di-merge ke `main`; pekerjaan ini di branch baru dari `main`.
+**Permintaan PO (Firman, 16 Nov):** setelah mencoba dialog *Order tests* pada klinik yang katalognya masih kosong, "tambahkan pemeriksaan contoh ke skrip seed". PR #21 (order & hasil penunjang) sudah di-merge ke `main`; branch sesi dimulai ulang dari `main` (nama sama, riwayat baru di atas merge itu).
 
 Keputusan yang saya ambil dan bisa diubah:
-- **15 pemeriksaan dan 2 lab rekanan fiktif** (`scripts/seed-master-data/data.mjs`: `DIAGNOSTIC_TESTS`, `PARTNER_LABS`): darah lengkap (5 parameter), hemoglobin, gula darah puasa dan sewaktu, HbA1c, profil lipid, asam urat, fungsi ginjal, fungsi hati (SGOT/SGPT), urin rutin (pH berangka; protein, glukosa, leukosit esterase dengan rujukan teks "negative"), tes kehamilan urin; radiologi: foto toraks, USG abdomen, USG obstetri, foto panoramik gigi. Radiologi tanpa parameter (hasil berupa temuan tertulis); fungsi ginjal dan foto panoramik sengaja tanpa kode LOINC.
+- **15 pemeriksaan dan 2 lab rekanan fiktif** (`scripts/seed-master-data/data.mjs`: `DIAGNOSTIC_TESTS`, `PARTNER_LABS`): darah lengkap (5 parameter), hemoglobin, gula darah puasa dan sewaktu, HbA1c, profil lipid, asam urat, fungsi ginjal (BUN dan kreatinin), fungsi hati (SGOT/SGPT), urin rutin (pH berangka; protein, glukosa, leukosit esterase dengan rujukan teks "negative"), tes kehamilan urin; radiologi: foto toraks (2 posisi), USG abdomen, USG obstetri, foto panoramik gigi. Radiologi tanpa parameter (hasil berupa temuan tertulis); fungsi ginjal, fungsi hati, dan foto panoramik sengaja tanpa kode LOINC tingkat pemeriksaan (hanya sebagian parameter dari panelnya, atau tidak ada kode yang saya yakini).
 - **Rentang rujukan: satu rentang dewasa per parameter**, indikatif saja (katalog belum mengenal usia dan jenis kelamin). **Kode LOINC saya ketik dari ingatan** (tabel LOINC tidak dibundel); satu peninjau independen memeriksanya (di bawah), tetapi klinik tetap harus mencocokkannya dengan tabel LOINC sebelum dipakai sungguhan.
 - **Lewat API seperti bagian skrip lain** (tidak ada impor untuk katalog ini; tanpa SQL), sebagai langkah "8b" sebelum pasien. Dijalankan ulang aman (kode pemeriksaan dan nama lab dibandingkan tanpa membedakan huruf besar-kecil), mendukung `--dry-run`, dan dilewati dengan pesan bila server belum punya order penunjang (404).
 - Tanpa perubahan aplikasi, migrasi, atau uji API; tidak ada flag baru.
@@ -29,7 +29,14 @@ Keputusan yang saya ambil dan bisa diubah:
 - Klinik demo lokal berbasis USD, jadi diuji dengan `--any-currency` (hanya basis data dev di sandbox).
 
 ### Review independen
-(diisi setelah tinjauan selesai)
+Subagent baru memeriksa data dan logika skrip (membaca, memvalidasi bentuk data secara luring terhadap skema API, mensimulasikan langkah seed dengan tiruan; tanpa server dan tanpa basis data): tidak ada yang akan ditolak API, `--dry-run` tidak menulis apa pun, putaran ulang membuat 0, perbandingan kode dan nama tidak peka huruf besar-kecil seperti indeks unik API, 404 melewati langkah sedangkan galat lain tetap berhenti. Temuan dan tindakannya:
+1. **Kode LOINC protein urin salah properti** (`2888-6` kuantitatif, padahal dipstik dengan rujukan "negative"): diganti `20454-5` (kehadiran, dipstik) seperti parameter saudaranya.
+2. **Tes ginjal bernama "urea" tetapi mengukur BUN** (laboratorium Indonesia melaporkan *ureum*, rentang berbeda): dinamai BUN apa adanya. *Belum:* parameter ureum (`3091-6`, sekitar 15 sampai 43 mg/dL), yang lazim di Indonesia.
+3. **Kode panel fungsi hati (`24325-3`) melebihi isi tes** (hanya SGOT dan SGPT): kode dilepas, sejalan dengan fungsi ginjal. Darah lengkap dan urin rutin tetap memakai kode panel (juga sebagian dari panelnya, namanya sama dengan panel; diterima).
+4. **Rentang asam urat memakai rentang pria** (3,5 sampai 7,2): dilebarkan menjadi 2,6 sampai 7,2 supaya wanita tidak ditandai rendah.
+5. Kecil, diperbaiki: satuan `10*3/uL` diganti `10^3/µL` (terbaca di layar); nama lab "Mitra Medika" mirip nama rumah sakit sungguhan, diganti nama yang jelas fiktif; foto toraks dinamai sesuai kodenya (2 posisi); satu baris `--help` ganda di teks bantuan (sudah ada sebelumnya).
+- **Dicatat tanpa diubah:** kode pemeriksaan seed berbeda dari kode layanan penagihan untuk beberapa (kosmetik, order tidak merujuk layanan); langkah ini membaca paling banyak 500 pemeriksaan (klinik demo jauh di bawahnya); pemeriksaan dicocokkan menurut kode saja (nama sama dengan kode lain membuat entri kedua).
+- **Kode LOINC yang kurang pasti** menurut peninjau dan saya: `36643-5` (foto toraks 2 posisi), `11525-3` (USG panggul dan janin), `2106-3` (hCG urin). Ketiganya tetap, dengan catatan di atas bahwa klinik harus mencocokkan dengan tabel LOINC.
 
 ### Belum termasuk
 - Pesanan, hasil, atau pasien contoh yang sudah punya order; rentang menurut usia dan jenis kelamin; tabel LOINC bawaan.
