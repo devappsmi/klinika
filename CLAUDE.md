@@ -27,7 +27,7 @@ queue, encounters, prescriptions, pharmacy, billing/payers, reports.
 | Doc (in `docs/`) | Holds |
 |---|---|
 | `BRD-UCMS-v1.3.md` | **why** — business rules (BR-xxx), NFRs, gates G-1…G-9, open decisions (OD-xx) |
-| `Function-List-dan-Rencana-Development-UCMS.md` | **what** — the 144 functions (FR-xxx), priority, phase |
+| `Function-List-dan-Rencana-Development-UCMS.md` | **what** — the 152 functions (FR-xxx; 12 dropped, 8 added 16 Nov as proposals), priority, phase |
 | `Fase-1-Kickoff-Kode-WS1.md` | **status log** — every slice built, decisions, review findings, newest first (§0j …) |
 | `Arah-Design-UI-UCMS.md` | UI direction (OD-21: 02 Patient Shell + allergy gate) |
 | `Runbook-Deploy-VPS.md` | step-by-step deployment to the development VPS (Indonesian) |

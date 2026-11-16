@@ -14,6 +14,43 @@
 
 ---
 
+## 0z. Fungsi baru: Order & hasil penunjang — register 144 → 152 — 16 Nov
+
+**Permintaan PO (Firman, 16 Nov):** menambahkan fitur *Order & hasil penunjang* ke function list: order lab/radiologi (internal atau lab rekanan), status order, hasil terstruktur dengan nilai rujukan dan flag abnormal (kode LOINC); hasil eksternal: upload PDF yang ditautkan ke order, lalu dokter menandai "sudah dibaca". **Hanya dokumen: tidak ada kode, uji, atau migrasi.** Dokumen status "Status Development UCMS vs BRD v1.3" (artefak claude.ai) sudah memuat tambahan yang sama.
+
+Keputusan yang saya ambil dan bisa diubah:
+- **Delapan fungsi `FR-ORD-001…008`** dalam kelompok baru `ORD` (register §5.14): order lab dan radiologi, katalog pemeriksaan berkode LOINC, tujuan order (internal atau lab rekanan), status order, hasil terstruktur dengan nilai rujukan, flag abnormal, upload PDF hasil eksternal, dan penandaan "sudah dibaca" oleh dokter. Pemecahan dan catatannya usulan saya; yang langsung dari permintaan PO ditandai (PO), selebihnya (asumsi).
+- **Prioritas P1 dan Fase 3 adalah usulan.** Fase 3 menjadi 52 fungsi (1,7 per hari kerja) dan, bila usulan diterima, fase terpadat. Dicatat sebagai keputusan terbuka **OD-22** di BRD §15.2.
+- **BRD v1.3 tidak dinaikkan versi.** Baris "1.3 (pembaruan) 16 Nov" di Revision History, angka 152 di §5 dan §5.1/§5.2, Fase 3 di §12 dan §12.1, catatan di §15.1, dan OD-22. BRD memang hanya menunjuk register (§5), jadi persyaratannya tidak disalin; aturan bisnis dan skenario penerimaan kelompok ini **belum ditulis**. Lingkup §1.3 tidak diubah.
+- **Tidak dicakup** (tidak ada dalam permintaan): penagihan dari order, peran dan izin pemesan atau pembaca hasil, peringatan hasil abnormal ke dokter, integrasi otomatis dengan sistem lab.
+
+### Yang diubah
+| Dokumen | Isi |
+|---|---|
+| `Function-List-dan-Rencana-Development-UCMS.md` | Header (total 152, 8 tambahan), §3 (tambahan PO), **§5.14**, §6 (Fase 3: 52), §7 (beban) |
+| `BRD-UCMS-v1.3.md` | Revision History, §5 (152), §5.1, §5.2, §12, §12.1, §15.1, **OD-22**, rule 5 di §15 |
+| `CLAUDE.md` | §2: 152 fungsi |
+
+### Cek
+Hitungan dihitung ulang dari tabel register: 152 baris unik, 13 bagian (13, 13, 18, 9, 11, 18, 17, 7, 4, 20, 3, 11, 8), per fase 27 / 46 / 52 / 2 / 13 dan 12 gugur; ringkasan BRD §5.1 (133 + 11 + 8 = 152).
+
+### Review independen
+Subagent baru meninjau diff (hanya dokumen; membaca dan grep, tanpa menjalankan apa pun). Angka cocok di tiga dokumen dan tidak ada "144" yang tertinggal. Temuan, semuanya benar dan diperbaiki:
+1. **BRD §15.1 masih menyatakan laboratorium bukan bagian Free Core MVP**: kini "integrasi sistem laboratorium", dengan catatan 16 Nov dan OD-22 (Free Core atau add-on belum diputuskan).
+2. **"Paling padat" untuk Fase 2 tidak lagi benar** (Fase 3 menjadi 1,7): kalimat disesuaikan di register dan BRD.
+3. **Klaim "FR-ORD-007 menunggu OD-14, sama dengan FR-PAT-010" hanya setengah terdukung**: BRD §9.2 memang merencanakan object storage, tetapi tidak ada dokumen yang menyebut penyimpanan berkas menunggu OD-14, dan di kode maupun VPS development belum ada penyimpanan berkas. Kalimat diganti dengan apa yang tercatat, dan caranya diputuskan di OD-22.
+4. **Catatan fungsi memuat rincian yang tidak diminta tanpa tanda**: kini ditandai (PO) atau (asumsi); "dikirim ke lab rekanan" menjadi "dicatat ke" (tanpa integrasi); apakah penandaan "sudah dibaca" juga untuk hasil internal menjadi keputusan PO.
+5. **"Lisensi LOINC" dibingkai sebagai pilihan**: kini butir terpisah (ketentuan Regenstrief belum ditelaah, ikut tinjauan legal "lisensi terminologi"), dan "LOINC dibundel atau dimasukkan klinik" masuk OD-22.
+- Kecil, diperbaiki: catatan prioritas di §5 ("kecuali §5.14"), kutipan PO sebagai blockquote, catatan per fungsi sebagai daftar, "52 (44 + 8 usulan)" pada sel angka, CLAUDE.md menyebut 12 gugur dan 8 usulan.
+- **Diperiksa pemeriksa dan baik:** semua hitungan, kutipan PO apa adanya, tidak ada klaim sudah dibangun atau disetujui, tabel dan penomoran (5.11 memang dilompati), celah penagihan yang disebut benar (kategori layanan `laboratory` dan `imaging` sudah ada di billing).
+
+### Belum termasuk
+- Aturan bisnis (BR) dan skenario penerimaan untuk Order & hasil penunjang.
+- Keputusan OD-22 (Free Core atau add-on, prioritas, fase, penyimpanan PDF, LOINC dibundel atau tidak).
+- Urutan backlog MVP di BRD §12.2 tidak diubah.
+
+---
+
 ## 0y. Daftar kunjungan (menu *Visits*) — 16 Nov
 
 **Permintaan PO (Firman, 16 Nov):** "tambahkan satu menu lagi untuk *view kunjungan pasien*, bisa mencari dan kunjungan per pasien atau per periode", dengan fungsi: (1) daftar pasien yang berkunjung, (2) cari data kunjungan, (3) lihat detail kunjungan termasuk status kunjungan. Dibangun di branch yang sama dengan §0x (resep tambahan), jadi satu PR memuat keduanya.
