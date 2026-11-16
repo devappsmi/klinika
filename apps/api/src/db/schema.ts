@@ -472,3 +472,4 @@ export * from './schema-pharmacy.js';
 export * from './schema-payers.js';
 export * from './schema-consent.js';
 export * from './schema-codesets.js';
+export * from './schema-diagnostics.js';

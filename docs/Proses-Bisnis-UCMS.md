@@ -313,6 +313,35 @@ flowchart LR
 - **Detail tidak memuat isi rekam medis** (catatan SOAP, tanda vital, alergi, teks adendum, baris resep): itu ada di layar konsultasi, satu tombol dari detail. Keluhan utama dan diagnosis ikut tampil. Linimasa menunjukkan kapan dan oleh siapa: daftar antrean dan panggilan, mulai konsultasi, tanda tangan, koreksi, adendum (yang mengumumkan resep tambahan diberi tanda), ditutup atau dibatalkan (dengan alasannya).
 - **Membuka daftar dan detail tercatat** di audit (kategori *read*; jumlah dan filter yang dipakai, tidak pernah teks pencarian).
 
+### Order & hasil penunjang (lab dan radiologi)
+
+Dokter memesan pemeriksaan penunjang dari kunjungan; hasilnya kembali ke kunjungan yang sama dan ditandai sudah dibaca:
+
+```mermaid
+flowchart TD
+    A[Katalog pemeriksaan<br/>Settings: Tests & labs<br/>kode LOINC, satuan, nilai rujukan] --> B
+    B[Dokter: Order tests di kunjungan<br/>berjalan atau sudah ditandatangani<br/>satu order per pemeriksaan] --> C{Tujuan}
+    C -- internal --> D[Ordered]
+    C -- lab rekanan --> D
+    D --> E[In progress: mulai dikerjakan]
+    D & E --> F{Hasil}
+    F -- hasil terstruktur --> G[Isi nilai tiap parameter<br/>flag low / high / abnormal<br/>dihitung server dari nilai rujukan]
+    F -- laporan lab luar --> H[Unggah PDF, maks. 5 MB<br/>ditautkan ke order]
+    G & H --> I[Resulted: hasil terkunci]
+    D & E -. batal + alasan .-> X[Cancelled]
+    I --> J[Dokter: Mark as read<br/>siapa dan kapan tercatat, sekali]
+```
+
+- **Siapa:** memesan, memulai, mengisi hasil, mengunggah PDF, membatalkan, dan menandai sudah dibaca memakai izin tulis rekam medis (`clinical.write`, dokter dan administrator); melihat memakai `clinical.read`. **Belum ada izin terpisah** untuk pemesan atau pembaca hasil (keputusan terbuka OD-22). Katalog dan lab rekanan diatur oleh pemegang `config.manage`.
+- **Satu order = satu pemeriksaan**, bernomor per klinik (`ORD-000001`). Nama, kode, kategori, dan kode LOINC **disalin** ke order saat dipesan, jadi mengubah katalog kemudian tidak mengubah order yang sudah ada. Pemeriksaan dan lab rekanan dimatikan, tidak dihapus.
+- **Kapan boleh dipesan:** kunjungan berjalan atau sudah ditandatangani (finalized, amended). Kunjungan yang punya order terbuka tidak bisa dibatalkan sebelum ordernya dibatalkan atau dihasilkan; kunjungan yang sudah punya hasil ditandatangani, tidak dibatalkan.
+- **Status:** *Ordered → In progress → Resulted*, atau *Cancelled* dengan alasan (minimal 3 huruf). Setiap langkah mencatat siapa dan kapan. Order yang sudah *Resulted* atau *Cancelled* tidak berubah lagi.
+- **Hasil terstruktur:** nilai tiap parameter pemeriksaan dengan satuan dan nilai rujukan yang disalin dari katalog saat itu. **Flag dihitung server:** angka di bawah batas bawah = *Low*, di atas batas atas = *High*, di dalam rentang (batasnya sendiri termasuk) = *Normal*. Untuk hasil teks (mis. "positif") atau angka tanpa rentang, flag *Abnormal* atau *Normal* mengikuti yang dilaporkan, atau kosong. Temuan bebas (mis. kesan foto toraks) bisa ditambahkan dengan nama sendiri; **tanpa centang *Abnormal* baris itu tidak berflag** (tidak dianggap normal).
+- **Laporan lab luar:** PDF maksimal 5 MB, sampai 10 per order, file yang sama hanya sekali. Disimpan di database klinik (ikut terlindungi isolasi tenant dan cadangan). Unduhan selalu sebagai lampiran. Dengan pilihan *This report is the result*, laporan itu sendiri menjadi hasilnya. Setelah hasil ditandai sudah dibaca, laporan tidak bisa ditambah lagi (dokter membaca hasil sebagaimana adanya).
+- **Sudah dibaca:** tombol *Mark as read* pada hasil, sekali; yang belum dibaca muncul paling atas di menu *Test orders* dengan penghitung dan di panel kunjungan.
+- **Hasil dan laporan tidak diedit atau dihapus** (dijaga database). Hasil yang keliru **belum punya alur koreksi** — lihat §15.
+- **Tercatat di audit:** setiap perubahan; membuka order, daftar, dan mengunduh laporan sebagai *read*. Nilai hasil, teks, dan isi file **tidak pernah** masuk jejak audit, hanya nama file, ukuran, dan sidik jarinya (SHA-256).
+
 ---
 
 ## 8. Resep
@@ -476,6 +505,7 @@ Proses berikut **belum dibangun**, sehingga harus dilakukan di luar aplikasi ata
 |---|---|
 | Pendaftaran & janji temu | Pengingat janji temu, daftar tunggu, layar antrean publik, booking online mandiri, jadwal per layanan |
 | Klinis | Pengetahuan alergi per golongan obat (pencocokan masih teks), klasifikasi tindakan bawaan, ICD-11, tanda tangan persetujuan di tablet |
+| Order & hasil penunjang | Koreksi hasil yang keliru (hasil terkunci, belum ada versi koreksi), tagihan dari order, peringatan hasil abnormal ke dokter, integrasi otomatis dengan sistem lab, nilai rujukan menurut usia dan jenis kelamin, tabel LOINC bawaan (kode diketik klinik), izin terpisah untuk pemesan dan pembaca hasil, pengingat hasil yang lama belum dibaca |
 | Farmasi | Penjualan bebas (OTC, ditunda PO), purchase order & master pemasok, transfer antar site, retur pasien, karantina/pemusnahan, rantai dingin, laporan narkotika, kode KFA (SATUSEHAT) |
 | Tagihan & penjamin | Nota kredit, diskon (selain harga pengecualian), plafon & co-pay per plan, surat jaminan / pra-otorisasi, klaim elektronik (BPJS / portal asuransi), pencocokan remitansi, payment gateway |
 | Laporan | Indikator yang bisa diatur sendiri, laporan terjadwal/e-mail, perbandingan periode, laporan SATUSEHAT / BPJS / Dinas Kesehatan |

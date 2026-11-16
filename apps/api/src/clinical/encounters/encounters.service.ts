@@ -9,6 +9,7 @@ import {
   appUser,
   code,
   codeSystem,
+  diagnosticOrder,
   encounter,
   encounterAddendum,
   encounterDiagnosis,
@@ -623,6 +624,11 @@ export class EncountersService {
       const e = await this.lockOpen(tx, id);
       const signedRx = await tx.select({ id: prescription.id }).from(prescription).where(and(eq(prescription.encounterId, id), eq(prescription.status, 'finalized'))).limit(1);
       if (signedRx.length) throw new ConflictException({ code: 'ENCOUNTER_HAS_PRESCRIPTIONS', message: 'Cancel the signed prescriptions of this encounter first' });
+      // A test order is part of the record (FR-ORD-003): an open one is cancelled or resulted first, and a visit with a result
+      // is signed, never cancelled — the result cannot be undone, so the visit it belongs to stays.
+      const orderStates = await tx.select({ status: diagnosticOrder.status }).from(diagnosticOrder).where(and(eq(diagnosticOrder.encounterId, id), ne(diagnosticOrder.status, 'cancelled')));
+      if (orderStates.some((o) => o.status !== 'resulted')) throw new ConflictException({ code: 'ENCOUNTER_HAS_ORDERS', message: 'Cancel the open test orders of this encounter first' });
+      if (orderStates.length) throw new ConflictException({ code: 'ENCOUNTER_HAS_RESULTS', message: 'A test of this encounter has a result, so the encounter cannot be cancelled' });
       // BR-008: a prescription belongs to its prescriber — cancelling the visit never cancels a colleague's draft.
       const drafts = await tx.select({ id: prescription.id, number: prescription.number, prescriberUserId: prescription.prescriberUserId }).from(prescription).where(and(eq(prescription.encounterId, id), eq(prescription.status, 'draft'))).for('update');
       if (drafts.some((d) => d.prescriberUserId !== p.userId)) throw new ConflictException({ code: 'ENCOUNTER_HAS_OTHERS_PRESCRIPTIONS', message: 'Another practitioner has a draft prescription in this encounter; they cancel it first' });

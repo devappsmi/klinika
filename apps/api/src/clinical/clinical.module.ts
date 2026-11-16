@@ -10,6 +10,8 @@ import { PractitionersController, PractitionersService } from './practitioners/p
 import { PrescriptionsController, PrescriptionsService } from './prescriptions/prescriptions.js';
 import { QueueController, QueueService } from './queue/queue.js';
 import { VisitsController, VisitsService } from './visits/visits.js';
+import { DiagnosticCatalogController, DiagnosticCatalogService } from './orders/diagnostic-catalog.js';
+import { OrdersController, OrdersService } from './orders/orders.js';
 
 /**
  * Phase 2 MVP slice — the core clinical flow (BRD §4.1, §4.4): patient → queue →
@@ -17,8 +19,8 @@ import { VisitsController, VisitsService } from './visits/visits.js';
  * (migration 0006) and every route is in the two-tenant harness.
  */
 @Module({
-  controllers: [PatientsController, ConsentsController, QueueController, EncountersController, PrescriptionsController, MedicationsController, CodeSystemsController, CodesController, PractitionersController, VisitsController],
-  providers: [PatientsService, ConsentsService, QueueService, EncountersService, PrescriptionsService, CatalogsService, PractitionersService, VisitsService],
+  controllers: [PatientsController, ConsentsController, QueueController, EncountersController, PrescriptionsController, MedicationsController, CodeSystemsController, CodesController, PractitionersController, VisitsController, DiagnosticCatalogController, OrdersController],
+  providers: [PatientsService, ConsentsService, QueueService, EncountersService, PrescriptionsService, CatalogsService, PractitionersService, VisitsService, DiagnosticCatalogService, OrdersService],
   exports: [PatientsService],
 })
 export class ClinicalModule {}

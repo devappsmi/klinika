@@ -234,6 +234,26 @@ export const ENDPOINTS: EndpointSpec[] = [
   E('GET', '/v1/practitioners', ['users.read', 'clinical.read', 'queue.manage'], () => ({ method: 'GET', url: '/v1/practitioners' })),
   E('PUT', '/v1/practitioners/:userId', ['users.manage'], (_s, o) => ({ method: 'PUT', url: `/v1/practitioners/${o.doctor.userId}`, payload: { profession: 'other' } })),
 
+  // --- tenant · tests, orders and results (0017) ---------------------------
+  // Requests name the OTHER tenant's tests, labs, orders and reports: only "not found" is correct.
+  E('GET', '/v1/diagnostic-tests', ['clinical.read', 'config.manage'], () => ({ method: 'GET', url: '/v1/diagnostic-tests?all=true' })),
+  E('GET', '/v1/diagnostic-tests/:id', ['clinical.read', 'config.manage'], (_s, o) => ({ method: 'GET', url: `/v1/diagnostic-tests/${o.orders.testId}` })),
+  E('POST', '/v1/diagnostic-tests', ['config.manage'], () => ({ method: 'POST', url: '/v1/diagnostic-tests', payload: { code: `SW-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: 'Sweep test', category: 'laboratory' } })),
+  E('PATCH', '/v1/diagnostic-tests/:id', ['config.manage'], (_s, o) => ({ method: 'PATCH', url: `/v1/diagnostic-tests/${o.orders.testId}`, payload: { name: 'pwned' } })),
+  E('GET', '/v1/partner-labs', ['clinical.read', 'config.manage'], () => ({ method: 'GET', url: '/v1/partner-labs?all=true' })),
+  E('POST', '/v1/partner-labs', ['config.manage'], () => ({ method: 'POST', url: '/v1/partner-labs', payload: { name: `Sweep lab ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` } })),
+  E('PATCH', '/v1/partner-labs/:id', ['config.manage'], (_s, o) => ({ method: 'PATCH', url: `/v1/partner-labs/${o.orders.labId}`, payload: { name: 'pwned' } })),
+  E('POST', '/v1/encounters/:id/orders', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/encounters/${o.clinical.signedEncounterId}/orders`, payload: { testIds: [o.orders.testId] } })),
+  E('GET', '/v1/encounters/:id/orders', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/encounters/${o.clinical.signedEncounterId}/orders` })),
+  E('GET', '/v1/orders', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/orders?q=${encodeURIComponent(o.marker)}` })),
+  E('GET', '/v1/orders/:id', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/orders/${o.orders.resultedOrderId}` })),
+  E('POST', '/v1/orders/:id/start', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/orders/${o.orders.orderId}/start` })),
+  E('POST', '/v1/orders/:id/results', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/orders/${o.orders.orderId}/results`, payload: { lines: [{ analyteId: o.orders.analyteId, valueNumeric: 1 }] } })),
+  E('POST', '/v1/orders/:id/cancel', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/orders/${o.orders.orderId}/cancel`, payload: { reason: 'pwned pwned' } })),
+  E('POST', '/v1/orders/:id/acknowledge', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/orders/${o.orders.resultedOrderId}/acknowledge` })),
+  E('POST', '/v1/orders/:id/attachments', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/orders/${o.orders.orderId}/attachments?fileName=pwned.pdf`, headers: { 'content-type': 'application/octet-stream' }, payload: Buffer.from(`%PDF-1.4\n% sweep ${randomUUID()}\n%%EOF\n`) })),
+  E('GET', '/v1/orders/:id/attachments/:attachmentId', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/orders/${o.orders.resultedOrderId}/attachments/${o.orders.attachmentId}` })),
+
   // --- tenant · billing (cashier MVP slice) --------------------------------
   // Requests name the OTHER tenant's invoices, payments, services: only "not found" is correct.
   E('GET', '/v1/billing/services', ['config.manage', 'billing.invoice.read', 'billing.invoice.create'], () => ({ method: 'GET', url: '/v1/billing/services?all=true' })),

@@ -30,6 +30,8 @@ const editable = computed(() => open.value && (practitioner.value || nurse.value
 const practitionerEdits = computed(() => editable.value && practitioner.value && status.value === 'in_progress');
 /** A signed (not yet closed) visit takes a supplementary prescription from a prescriber who may amend signed records. */
 const supplementable = computed(() => ['finalized', 'amended'].includes(status.value ?? '') && auth.can('prescriptions.create') && auth.can('clinical.amend'));
+/** A visit in progress or signed (not yet closed) takes test orders from a practitioner who may write the record. */
+const orderable = computed(() => practitioner.value && ['in_progress', 'finalized', 'amended'].includes(status.value ?? ''));
 useHead({ title: () => (view.value?.patient ? `${view.value.patient.displayName} · ${t('clinical.encounter.title')}` : t('clinical.encounter.title')) });
 
 // ---- note state ---------------------------------------------------------------------------
@@ -345,6 +347,10 @@ const fieldLabel = (f: Field) => t(`clinical.encounter.fields.${f}`);
         </VCol>
         <VCol v-if="practitioner || auth.can('prescriptions.read')" cols="12">
           <ClinicalPrescriptionPanel :encounter-id="id" :prescriptions="view.prescriptions" :editable="practitionerEdits" :supplementable="supplementable" :allergies="view.allergies" :allergy-status="view.patient.allergyStatus" @changed="load()" />
+        </VCol>
+
+        <VCol v-if="auth.can('clinical.read')" cols="12">
+          <ClinicalOrdersPanel :encounter-id="id" :orderable="orderable" />
         </VCol>
 
         <!-- Signed: history of versions and addenda -->

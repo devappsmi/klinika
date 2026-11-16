@@ -64,6 +64,20 @@ export interface Tenant {
   payers: PayerSeed;
   /** Consent form and a patient's consent seeded for this tenant (0013). */
   consents: ConsentSeed;
+  /** Diagnostic catalog, partner lab, orders and a report seeded for this tenant (0017). */
+  orders: OrdersSeed;
+}
+
+export interface OrdersSeed {
+  /** A haemoglobin test (LOINC 718-7) with one measure (12–16 g/dL), and a partner lab. */
+  testId: string;
+  analyteId: string;
+  labId: string;
+  /** An order of the signed visit, still open (ordered). */
+  orderId: string;
+  /** An order of the signed visit with a result and a PDF report; not yet marked as read. */
+  resultedOrderId: string;
+  attachmentId: string;
 }
 
 export interface PayerSeed {
@@ -366,6 +380,7 @@ export async function getHarness(): Promise<Harness> {
       appointments: {} as AppointmentSeed,
       pharmacy: {} as PharmacySeed,
       consents: {} as ConsentSeed,
+      orders: {} as OrdersSeed,
     };
 
     // 1. First login with the temporary password → forced change.
@@ -422,6 +437,7 @@ export async function getHarness(): Promise<Harness> {
       appointments: {} as AppointmentSeed,
       pharmacy: {} as PharmacySeed,
       consents: {} as ConsentSeed,
+      orders: {} as OrdersSeed,
     };
     await populate(tenant);
     return tenant;
@@ -492,6 +508,7 @@ export async function getHarness(): Promise<Harness> {
     await seedPharmacy(tenant);
     await seedPayers(tenant);
     await seedConsents(tenant);
+    await seedOrders(tenant);
   };
 
   /** Clinical fixtures (Phase 2 MVP slice). Every name carries the tenant marker so a leak is visible. */
@@ -658,6 +675,30 @@ export async function getHarness(): Promise<Harness> {
     t.consents.formId = ok(await as(t.admin, { method: 'POST', url: '/v1/consent-forms', payload: { kind: 'data_processing', title: `Use of your health data ${m}`, body: `We keep your health record to treat you. ${m}` } }), 'consent form').id as string;
     const c = ok(await as(t.staff, { method: 'POST', url: `/v1/patients/${t.clinical.patientId}/consents`, payload: { kind: 'data_processing', decision: 'granted', formId: t.consents.formId, method: 'signed_paper', signedBy: 'patient' } }), 'patient consent');
     t.consents.consentId = (c.last as { id: string }).id;
+  };
+
+  /** Diagnostic fixtures: the catalog, a partner lab, an open order, and a resulted order with its PDF report. */
+  const seedOrders = async (t: Tenant): Promise<void> => {
+    const m = t.marker;
+    const ok = (r: LightMyRequestResponse, what: string, code = 201) => {
+      if (r.statusCode !== code) throw new Error(`seed ${what} failed: ${r.statusCode} ${r.body}`);
+      return r.json() as Record<string, unknown>;
+    };
+    const o = t.orders;
+    const test = ok(await as(t.admin, { method: 'POST', url: '/v1/diagnostic-tests', payload: { code: `HB-${m}`, name: `Haemoglobin ${m}`, category: 'laboratory', loincCode: '718-7', analytes: [{ name: `Haemoglobin ${m}`, loincCode: '718-7', unit: 'g/dL', refLow: 12, refHigh: 16 }] } }), 'diagnostic test') as { id: string; analytes: { id: string }[] };
+    o.testId = test.id;
+    o.analyteId = test.analytes[0]!.id;
+    o.labId = ok(await as(t.admin, { method: 'POST', url: '/v1/partner-labs', payload: { name: `Partner lab ${m}` } }), 'partner lab').id as string;
+    const order = async (payload: Record<string, unknown>, what: string) => {
+      const r = await as(t.doctor, { method: 'POST', url: `/v1/encounters/${t.clinical.signedEncounterId}/orders`, payload });
+      if (r.statusCode !== 201) throw new Error(`seed ${what} failed: ${r.statusCode} ${r.body}`);
+      return (r.json() as { id: string }[])[0]!.id;
+    };
+    o.orderId = await order({ testIds: [o.testId] }, 'open order');
+    o.resultedOrderId = await order({ testIds: [o.testId], destination: 'partner', partnerLabId: o.labId }, 'partner order');
+    ok(await as(t.doctor, { method: 'POST', url: `/v1/orders/${o.resultedOrderId}/results`, payload: { lines: [{ analyteId: o.analyteId, valueNumeric: 10.5 }] } }), 'order result', 200);
+    const report = ok(await as(t.doctor, { method: 'POST', url: `/v1/orders/${o.resultedOrderId}/attachments?fileName=report-${m}.pdf`, headers: { 'content-type': 'application/octet-stream' }, payload: Buffer.from(`%PDF-1.4\n% ${m}\n%%EOF\n`) }), 'order report');
+    o.attachmentId = report.id as string;
   };
 
   const tenantA = await provision('a');

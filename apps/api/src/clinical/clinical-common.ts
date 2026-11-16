@@ -44,7 +44,7 @@ export function rethrowDbGuard(e: unknown, uniques: Record<string, { code: strin
   if (pgCode(e) === '23503') throw new BadRequestException({ code: 'REFERENCE_INVALID', message: 'A referenced record does not exist' });
   // A value the database cannot store (an impossible date, a range beyond a CHECK): the
   // request is wrong, not the server.
-  if (['22007', '22008', '23514'].includes(pgCode(e) ?? '')) throw new BadRequestException({ code: 'INPUT_INVALID', message: 'A value is out of range' });
+  if (['22007', '22008', '23514', '22021'].includes(pgCode(e) ?? '')) throw new BadRequestException({ code: 'INPUT_INVALID', message: 'A value is out of range' });
   throw e;
 }
 
@@ -143,3 +143,9 @@ export function displayName(row: { givenName: string | null; familyName: string 
   return n || `Unidentified (${row.mrn})`;
 }
 
+
+/** The sites the caller may see records of (all of the clinic's for an account without a site restriction). */
+export async function visibleSiteIds(tx: Tx, p: Principal): Promise<string[]> {
+  const sites = (await tx.select({ id: site.id }).from(site)).map((x) => x.id);
+  return p.siteIds === null ? sites : sites.filter((id) => p.siteIds!.includes(id));
+}

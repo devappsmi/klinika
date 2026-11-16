@@ -41,7 +41,7 @@ Firman's claude.ai Project "CLINIC"; ask him if you need them. ClickUp holds the
 ```
 apps/api        NestJS 11 on Fastify · Drizzle (query builder only; SQL-first migrations) · vitest
   src/db/       tenant-db.ts (THE data-access layer), migrate.ts, bootstrap.ts, codesets.ts, schema.ts
-  db/migrations 0001…0016 plain SQL, forward-only (read db/migrations/README.md)
+  db/migrations 0001…0017 plain SQL, forward-only (read db/migrations/README.md)
   db/codesets/  bundled ICD-10 WHO 2019 + ICD-10-CM 2026 (gzip TSV + manifest.json)
   test/         integration tests per area; test/support (harness), test/tenant-isolation (G-1/G-2)
 apps/web        Nuxt 4 + Vuetify 4 SPA (ssr:false) · i18n en + generated pseudo-locale · vitest
@@ -67,7 +67,7 @@ pnpm dev:api                        # http://localhost:3001  (tsx watch; .env ch
 pnpm dev:web                        # http://localhost:3000
 pnpm check:tenant-rules
 pnpm --filter @ucms/api typecheck
-pnpm --filter @ucms/api test        # full suite, ~1490 tests, several minutes; resets ucms_test
+pnpm --filter @ucms/api test        # full suite, ~1610 tests, several minutes; resets ucms_test
 pnpm --filter @ucms/api exec vitest run test/signup     # one area
 pnpm --filter @ucms/web typecheck
 pnpm --filter @ucms/web test
@@ -165,6 +165,7 @@ provisioning & abuse controls, platform staff), WS-6 images/CI, and the Phase 2/
 flow, cashier & billing, appointments, pharmacy & stock, payers & split billing, dashboard & reports,
 consent / document templates / import / full export, bundled code sets — plus the VPS kit.
 Details per slice: `docs/Fase-1-Kickoff-Kode-WS1.md` and `README.md`.
+Since then (16 Nov 2026): supplementary prescription after sign-off, the Visits register, and **test orders & results** (`FR-ORD-001…008`: catalog with LOINC, orders, structured results with server-computed flags, outside PDF reports, "marked as read"; migration 0017; status log §0za — no correction flow for a wrong result yet, OD-22 still open). API 1612/1612, web 211/211.
 
 **P0 functions still open** (87 of 100 done):
 - Partial: `ADM-005` audit (read-access log: store endpoint, one logging layer, summarise repeated reads —

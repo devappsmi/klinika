@@ -41,6 +41,7 @@ const nav = computed(() =>
     { to: '/queue', group: 'frontDesk', icon: 'mdi-human-queue', label: 'nav.queue', show: auth.can('queue.manage') || auth.can('clinical.read') },
     { to: '/encounters', group: 'frontDesk', icon: 'mdi-stethoscope', label: 'nav.encounters', show: auth.can('clinical.read') },
     { to: '/visits', group: 'frontDesk', icon: 'mdi-text-box-search-outline', label: 'nav.visits', show: auth.can('clinical.read') },
+    { to: '/orders', group: 'frontDesk', icon: 'mdi-flask-outline', label: 'nav.orders', show: auth.can('clinical.read') },
     { to: '/pharmacy', group: 'frontDesk', icon: 'mdi-mortar-pestle-plus', label: 'nav.pharmacy', show: auth.can('pharmacy.read') },
     { to: '/cashier', group: 'frontDesk', icon: 'mdi-cash-register', label: 'nav.cashier', show: auth.can('billing.invoice.create') || auth.can('billing.payment.record') },
     { to: '/cashier/receivables', group: 'frontDesk', icon: 'mdi-account-cash-outline', label: 'nav.receivables', show: auth.can('billing.invoice.read') || auth.can('reports.full') },
@@ -54,6 +55,7 @@ const nav = computed(() =>
     { to: '/settings/practitioners', group: 'clinic', icon: 'mdi-card-account-details-outline', label: 'nav.practitioners', show: auth.can('users.read') || auth.can('users.manage') },
     { to: '/settings/schedules', group: 'clinic', icon: 'mdi-calendar-account', label: 'nav.schedules', show: auth.can('config.manage') || auth.can('appointments.own_schedule') || auth.can('appointments.manage') },
     { to: '/settings/medications', group: 'clinic', icon: 'mdi-pill', label: 'nav.medications', show: auth.can('pharmacy.catalog') },
+    { to: '/settings/diagnostics', group: 'clinic', icon: 'mdi-test-tube', label: 'nav.diagnostics', show: auth.can('config.manage') },
     { to: '/settings/services', group: 'clinic', icon: 'mdi-tag-text-outline', label: 'nav.services', show: auth.can('config.manage') },
     { to: '/settings/payers', group: 'clinic', icon: 'mdi-shield-account-variant-outline', label: 'nav.payers', show: auth.can('config.manage') },
     { to: '/settings/consents', group: 'clinic', icon: 'mdi-file-sign', label: 'nav.consents', show: auth.can('config.manage') },
@@ -85,7 +87,7 @@ const sections = computed(() =>
 
 // ---- the wide-screen bar: the everyday sections as pills, in this order; everything else in two menus.
 // "My account" has its own place in the account menu.
-const BAR = ['/', '/setup', '/patients', '/appointments', '/queue', '/encounters', '/visits', '/pharmacy', '/cashier', '/reports'];
+const BAR = ['/', '/setup', '/patients', '/appointments', '/queue', '/encounters', '/visits', '/orders', '/pharmacy', '/cashier', '/reports'];
 const barItems = computed(() => BAR.map((to) => nav.value.find((i) => i.to === to)).filter((i): i is NonNullable<typeof i> => !!i));
 const barMenus = computed(() =>
   [
