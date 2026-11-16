@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuditService } from '../../audit/audit.service.js';
 import { RequirePermission } from '../../authz/require-permission.decorator.js';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe.js';
-import { allergy, appUser, encounter, encounterDiagnosis, medication, organization, patient, practitioner, prescription, prescriptionItem, site, type AllergyReview, type PrescriptionItemRow, type PrescriptionRow } from '../../db/schema.js';
+import { allergy, appUser, encounter, encounterAddendum, encounterDiagnosis, medication, organization, patient, practitioner, prescription, prescriptionItem, site, type AllergyReview, type PrescriptionItemRow, type PrescriptionRow } from '../../db/schema.js';
 import { DocumentTemplatesService } from '../../configuration/document-templates.js';
 import { TenantDb, type Tx } from '../../db/tenant-db.js';
 import { TenantContext } from '../../tenant/tenant-context.js';
@@ -42,6 +42,28 @@ export const FinalizeRxSchema = z.object({
   rowVersion: z.number().int().positive(),
 });
 const CancelSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+/** A prescription written on a signed visit: why it was not written before sign-off is part of the record. */
+export const CreateSupplementarySchema = z.object({
+  // Counted in characters, as the database constraint counts them (`.min` would count UTF-16 units: five emoji would pass).
+  reason: z.string().trim().max(500).refine((v) => [...v].length >= 10, 'The reason needs at least 10 characters'),
+  items: z.array(ItemSchema).max(30).default([]),
+  note: OptText(1000),
+});
+
+const OPEN_STATUSES = ['draft', 'in_progress'];
+/** A supplementary prescription is written on a signed visit — not on an open, closed or cancelled one. */
+const SUPPLEMENT_STATUSES = ['finalized', 'amended'];
+const ADDENDUM_MAX = 4000;
+
+/** The addendum that announces a supplementary prescription on the signed visit (kept within the column's limit). */
+export function supplementaryAddendum(number: string, reason: string, items: { medicationName: string; strength: string | null }[]): string {
+  const head = `Supplementary prescription ${number} added after sign-off. Reason: ${reason}. Medications: `;
+  const names = items.map((i) => [i.medicationName, i.strength].filter(Boolean).join(' '));
+  let list = names.join('; ');
+  const room = ADDENDUM_MAX - head.length - 1;
+  if (list.length > room) list = `${list.slice(0, Math.max(0, room - 1))}…`;
+  return `${head}${list}.`;
+}
 
 const num = (v: string | null) => (v === null ? null : Number(v));
 const itemView = (i: PrescriptionItemRow) => ({ ...i, dose: num(i.dose), duration: num(i.duration), quantity: num(i.quantity) });
@@ -124,12 +146,17 @@ export class PrescriptionsService {
     if (!ref) throw notFound('Prescription');
     const e = await this.lockEncounter(tx, ref.encounterId, false);
     const [rx] = await tx.select().from(prescription).where(eq(prescription.id, id)).for('update').limit(1);
-    if (encounterMustBeOpen && rx!.status === 'draft' && !['draft', 'in_progress'].includes(e.status)) throw new ConflictException({ code: 'ENCOUNTER_LOCKED', message: 'This encounter is no longer open' });
+    // A draft follows its visit: an ordinary one needs the visit open, a supplementary one needs it signed.
+    if (encounterMustBeOpen && rx!.status === 'draft' && !(rx!.supplementary ? SUPPLEMENT_STATUSES : OPEN_STATUSES).includes(e.status)) {
+      throw new ConflictException(rx!.supplementary
+        ? { code: 'ENCOUNTER_STATE', message: 'This visit no longer accepts a supplementary prescription' }
+        : { code: 'ENCOUNTER_LOCKED', message: 'This encounter is no longer open' });
+    }
     return { e, rx: rx! };
   }
 
   private bumpIfOpen(tx: Tx, e: { id: string; status: string }, userId: string) {
-    return ['draft', 'in_progress'].includes(e.status) ? bumpEncounter(tx, e.id, userId) : Promise.resolve(null);
+    return OPEN_STATUSES.includes(e.status) ? bumpEncounter(tx, e.id, userId) : Promise.resolve(null);
   }
 
   async create(encounterId: string, dto: z.infer<typeof CreateRxSchema>) {
@@ -144,6 +171,35 @@ export class PrescriptionsService {
         await this.audit.record(tx, { action: 'prescription.created', category: 'change', resourceType: 'prescription', resourceId: rx!.id, newValue: { number: rx!.number, items: rows.map(itemView) }, metadata: { encounterId, patientId: e.patientId } });
         const encounterRowVersion = await bumpEncounter(tx, encounterId, p.userId);
         return { ...rx!, items: rows.map(itemView), encounterRowVersion };
+      });
+    } catch (e) {
+      if (e instanceof ConflictException || e instanceof BadRequestException) throw e;
+      rethrowDbGuard(e);
+    }
+  }
+
+  /**
+   * A medicine forgotten at the visit: a prescription of its own on a SIGNED visit (finalized or amended), with a
+   * reason. It is a draft until its prescriber signs it (same lines, allergy review and licence check as any other);
+   * signing writes an addendum on the visit that names it, in the same transaction, and the database refuses the
+   * signature without that addendum. Nothing signed is edited — not the visit's versions, not another prescription —
+   * and the pharmacy and billing pick the prescription up like any signed one. Needs `prescriptions.create` (the route)
+   * and `clinical.amend`: it adds to a signed record.
+   */
+  async createSupplementary(encounterId: string, dto: z.infer<typeof CreateSupplementarySchema>) {
+    const p = this.ctx.requirePrincipal();
+    const tenantId = this.ctx.require().tenantId;
+    if (!p.permissions.has('clinical.amend')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Adding to a signed visit needs the permission to amend signed records' });
+    try {
+      return await this.db.withTenant(async (tx) => {
+        const e = await this.lockEncounter(tx, encounterId, false);
+        if (OPEN_STATUSES.includes(e.status)) throw new ConflictException({ code: 'ENCOUNTER_OPEN', message: 'This visit is still open: write the prescription in the visit' });
+        if (!SUPPLEMENT_STATUSES.includes(e.status)) throw new ConflictException({ code: 'ENCOUNTER_STATE', message: `A ${e.status} visit does not accept a supplementary prescription` });
+        const n = await nextCounter(tx, tenantId, 'rx');
+        const [rx] = await tx.insert(prescription).values({ organizationId: tenantId, siteId: e.siteId, patientId: e.patientId, encounterId, prescriberUserId: p.userId, number: `RX-${String(n).padStart(6, '0')}`, status: 'draft', note: dto.note, supplementary: true, supplementaryReason: dto.reason, createdBy: p.userId, rowVersion: 1 }).returning();
+        const rows = dto.items.length ? await tx.insert(prescriptionItem).values(await this.items(tx, tenantId, rx!.id, dto.items)).returning() : [];
+        await this.audit.record(tx, { action: 'prescription.created', category: 'change', resourceType: 'prescription', resourceId: rx!.id, newValue: { number: rx!.number, supplementary: true, reason: dto.reason, items: rows.map(itemView) }, metadata: { encounterId, patientId: e.patientId, supplementary: true } });
+        return { ...rx!, items: rows.map(itemView), encounterRowVersion: null };
       });
     } catch (e) {
       if (e instanceof ConflictException || e instanceof BadRequestException) throw e;
@@ -181,7 +237,7 @@ export class PrescriptionsService {
         const rows = input.length ? await tx.insert(prescriptionItem).values(await this.items(tx, tenantId, id, input)).returning() : [];
         const [after] = await tx.update(prescription).set({ rowVersion: rx.rowVersion + 1 }).where(eq(prescription.id, id)).returning();
         await this.audit.record(tx, { action: 'prescription.items_changed', category: 'change', resourceType: 'prescription', resourceId: id, oldValue: before.map(itemView), newValue: rows.map(itemView) });
-        return { ...after!, items: rows.map(itemView), encounterRowVersion: await bumpEncounter(tx, e.id, p.userId) };
+        return { ...after!, items: rows.map(itemView), encounterRowVersion: await this.bumpIfOpen(tx, e, p.userId) };
       });
     } catch (e) {
       if (e instanceof ConflictException || e instanceof BadRequestException || e instanceof ForbiddenException) throw e;
@@ -255,10 +311,19 @@ export class PrescriptionsService {
         const [o] = await tx.select({ tz: organization.timezone }).from(organization).limit(1);
         const licence = await this.practitioners.checkLicence(tx, p.userId, todayIn(s?.tz ?? o?.tz ?? 'UTC'), mode);
         if (!licence.ok) PractitionersService.refuse(licence);
+        if (rx.supplementary) {
+          // The addendum is written onto a signed record: the permission is asked again here, not only when the draft was started.
+          if (!p.permissions.has('clinical.amend')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Adding to a signed visit needs the permission to amend signed records' });
+          // The signed visit says that, and why, it was supplemented — before the signature, which the database
+          // refuses without this row. The prescriber is the addendum's author.
+          const text = supplementaryAddendum(rx.number, rx.supplementaryReason ?? '', items);
+          await tx.insert(encounterAddendum).values({ organizationId: rx.organizationId, encounterId: e.id, text, authorUserId: p.userId, prescriptionId: rx.id });
+          await this.audit.record(tx, { action: 'encounter.addendum_added', category: 'change', resourceType: 'encounter', resourceId: e.id, newValue: { text }, metadata: { patientId: rx.patientId, prescriptionId: rx.id, supplementary: true } });
+        }
         const review: AllergyReview = { reviewedAt: new Date().toISOString(), allergyStatus: facts.allergyStatus, activeAllergies: facts.activeAllergies.map((a) => ({ id: a.id, substance: a.substance, severity: a.severity })), matches: facts.matches, overrideReason: overrideRequired ? dto.overrideReason! : null };
         const [after] = await tx.update(prescription).set({ status: 'finalized', finalizedAt: new Date(), finalizedBy: p.userId, allergyReview: review, rowVersion: rx.rowVersion + 1 }).where(eq(prescription.id, id)).returning();
-        await this.audit.record(tx, { action: 'prescription.finalized', category: 'change', resourceType: 'prescription', resourceId: id, oldValue: { status: 'draft' }, newValue: { status: 'finalized', items: items.map(itemView) }, metadata: { patientId: rx.patientId, allergyMatches: facts.matches.length, allergyOverride: overrideRequired, licenceWarning: 'warning' in licence ? licence.warning : null } });
-        return { ...after!, items: items.map(itemView), encounterRowVersion: await bumpEncounter(tx, e.id, p.userId) };
+        await this.audit.record(tx, { action: 'prescription.finalized', category: 'change', resourceType: 'prescription', resourceId: id, oldValue: { status: 'draft' }, newValue: { status: 'finalized', items: items.map(itemView) }, metadata: { patientId: rx.patientId, allergyMatches: facts.matches.length, allergyOverride: overrideRequired, supplementary: rx.supplementary, licenceWarning: 'warning' in licence ? licence.warning : null } });
+        return { ...after!, items: items.map(itemView), encounterRowVersion: await this.bumpIfOpen(tx, e, p.userId) };
       });
     } catch (e) {
       if (e instanceof ConflictException || e instanceof BadRequestException || e instanceof ForbiddenException) throw e;
@@ -284,7 +349,7 @@ export class PrescriptionsService {
       if (rx.status === 'cancelled') throw new ConflictException({ code: 'PRESCRIPTION_LOCKED', message: 'This prescription is already cancelled' });
       this.mustBePrescriber(rx, p.userId);
       const [after] = await tx.update(prescription).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: p.userId, cancelReason: reason, rowVersion: rx.rowVersion + 1 }).where(eq(prescription.id, id)).returning();
-      await this.audit.record(tx, { action: 'prescription.cancelled', category: 'change', resourceType: 'prescription', resourceId: id, oldValue: { status: rx.status }, newValue: { status: 'cancelled', reason }, metadata: { patientId: rx.patientId, encounterId: rx.encounterId } });
+      await this.audit.record(tx, { action: 'prescription.cancelled', category: 'change', resourceType: 'prescription', resourceId: id, oldValue: { status: rx.status }, newValue: { status: 'cancelled', reason }, metadata: { patientId: rx.patientId, encounterId: rx.encounterId, supplementary: rx.supplementary } });
       return { ...after!, encounterRowVersion: await this.bumpIfOpen(tx, e, p.userId) };
     });
   }
@@ -364,6 +429,14 @@ export class PrescriptionsController {
   @RequirePermission('prescriptions.create')
   create(@Param('id', Id) id: string, @Body(new ZodValidationPipe(CreateRxSchema)) dto: z.infer<typeof CreateRxSchema>) {
     return this.svc.create(id, dto);
+  }
+
+  /** A prescription on a signed visit (reason required); the route needs `prescriptions.create`, the service also `clinical.amend`. */
+  @Post('encounters/:id/supplementary-prescriptions')
+  @HttpCode(201)
+  @RequirePermission('prescriptions.create')
+  createSupplementary(@Param('id', Id) id: string, @Body(new ZodValidationPipe(CreateSupplementarySchema)) dto: z.infer<typeof CreateSupplementarySchema>) {
+    return this.svc.createSupplementary(id, dto);
   }
 
   @Get('prescriptions/:id')

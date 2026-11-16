@@ -40,6 +40,7 @@ const nav = computed(() =>
     { to: '/appointments', group: 'frontDesk', icon: 'mdi-calendar-clock', label: 'nav.appointments', show: auth.can('appointments.read') },
     { to: '/queue', group: 'frontDesk', icon: 'mdi-human-queue', label: 'nav.queue', show: auth.can('queue.manage') || auth.can('clinical.read') },
     { to: '/encounters', group: 'frontDesk', icon: 'mdi-stethoscope', label: 'nav.encounters', show: auth.can('clinical.read') },
+    { to: '/visits', group: 'frontDesk', icon: 'mdi-text-box-search-outline', label: 'nav.visits', show: auth.can('clinical.read') },
     { to: '/pharmacy', group: 'frontDesk', icon: 'mdi-mortar-pestle-plus', label: 'nav.pharmacy', show: auth.can('pharmacy.read') },
     { to: '/cashier', group: 'frontDesk', icon: 'mdi-cash-register', label: 'nav.cashier', show: auth.can('billing.invoice.create') || auth.can('billing.payment.record') },
     { to: '/cashier/receivables', group: 'frontDesk', icon: 'mdi-account-cash-outline', label: 'nav.receivables', show: auth.can('billing.invoice.read') || auth.can('reports.full') },
@@ -84,7 +85,7 @@ const sections = computed(() =>
 
 // ---- the wide-screen bar: the everyday sections as pills, in this order; everything else in two menus.
 // "My account" has its own place in the account menu.
-const BAR = ['/', '/setup', '/patients', '/appointments', '/queue', '/encounters', '/pharmacy', '/cashier', '/reports'];
+const BAR = ['/', '/setup', '/patients', '/appointments', '/queue', '/encounters', '/visits', '/pharmacy', '/cashier', '/reports'];
 const barItems = computed(() => BAR.map((to) => nav.value.find((i) => i.to === to)).filter((i): i is NonNullable<typeof i> => !!i));
 const barMenus = computed(() =>
   [

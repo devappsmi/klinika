@@ -66,8 +66,8 @@ export class EncountersController {
 
   @Get('encounters')
   @RequirePermission('clinical.read')
-  open(@Query(new ZodValidationPipe(z.object({ mine: z.enum(['true', 'false']).default('true') }))) q: { mine: 'true' | 'false' }) {
-    return this.svc.openList(q.mine === 'true');
+  open(@Query(new ZodValidationPipe(z.object({ mine: z.enum(['true', 'false']).default('true'), status: z.enum(['open', 'signed']).default('open') }))) q: { mine: 'true' | 'false'; status: 'open' | 'signed' }) {
+    return this.svc.openList(q.mine === 'true', q.status);
   }
 
   @Post('encounters')

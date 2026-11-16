@@ -286,6 +286,8 @@ export const encounterAddendum = pgTable('encounter_addendum', {
   encounterId: uuid('encounter_id').notNull(),
   text: text('text').notNull(),
   authorUserId: uuid('author_user_id').notNull(),
+  /** Set when the addendum announces a supplementary prescription written after sign-off (0016). */
+  prescriptionId: uuid('prescription_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 
@@ -305,6 +307,9 @@ export const prescription = pgTable('prescription', {
   cancelledAt: ts('cancelled_at'),
   cancelledBy: uuid('cancelled_by'),
   cancelReason: text('cancel_reason'),
+  /** Written on a signed visit after sign-off, with a reason (0016); fixed at birth. */
+  supplementary: boolean('supplementary').notNull().default(false),
+  supplementaryReason: text('supplementary_reason'),
   createdAt: ts('created_at').notNull().defaultNow(),
   createdBy: uuid('created_by'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
