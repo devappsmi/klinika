@@ -29,8 +29,12 @@ export const CODESETS_DIR = resolve(here, '../../db/codesets');
  * The sets UCMS bundles (manifest keys). A clinic chooses among these with the configuration
  * clinical.bundled_code_sets; a new bundled set is added here and in the manifest.
  */
-export const BUNDLED_CODE_SET_KEYS = ['icd10_who', 'icd10_cm'] as const;
+export const BUNDLED_CODE_SET_KEYS = ['icd10_who', 'icd10_cm', 'loinc_lab_orders'] as const;
 export type BundledCodeSetKey = (typeof BUNDLED_CODE_SET_KEYS)[number];
+/** The bundled sets a clinic can code diagnoses with (configuration clinical.bundled_code_sets). The others have their own use. */
+export const CODING_SET_KEYS = ['icd10_who', 'icd10_cm'] as const;
+export type CodingSetKey = (typeof CODING_SET_KEYS)[number];
+export const BUNDLED_SET_KINDS = ['diagnosis', 'procedure', 'lab_order'] as const;
 
 const ManifestSchema = z.object({
   sets: z
@@ -38,7 +42,7 @@ const ManifestSchema = z.object({
       z.object({
         key: z.enum(BUNDLED_CODE_SET_KEYS),
         version: z.string().min(1).max(40),
-        kind: z.enum(['diagnosis', 'procedure']),
+        kind: z.enum(BUNDLED_SET_KINDS),
         name: z.string().min(1).max(200),
         publisher: z.string().min(1).max(200),
         licence: z.string().min(1).max(500),

@@ -10,7 +10,7 @@ import { OptText } from '../../pharmacy/pharmacy-common.js';
 import { TenantContext } from '../../tenant/tenant-context.js';
 import { notFound, rethrowDbGuard } from '../clinical-common.js';
 
-/** A LOINC code as it is written: up to five digits, a hyphen, a check digit (2345-7). */
+/** A LOINC code as it is written: up to seven digits, a hyphen, a check digit (2345-7). */
 export const Loinc = z
   .string()
   .trim()

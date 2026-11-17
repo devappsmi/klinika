@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { AuditService } from '../../audit/audit.service.js';
 import { ConfigService } from '../../configuration/config.service.js';
@@ -221,7 +221,7 @@ export class CatalogsService {
   async listBundledCodeSystems() {
     return this.db.withTenant(async (tx) => {
       const enabled = await enabledBundledSets(this.config, tx);
-      const rows = await tx.select().from(systemCodeSystem).where(eq(systemCodeSystem.current, true)).orderBy(asc(systemCodeSystem.kind), asc(systemCodeSystem.name));
+      const rows = await tx.select().from(systemCodeSystem).where(and(eq(systemCodeSystem.current, true), inArray(systemCodeSystem.kind, ['diagnosis', 'procedure']))).orderBy(asc(systemCodeSystem.kind), asc(systemCodeSystem.name));
       // position: where the set stands in the clinic's order (ties in search follow it).
       return rows.map((r) => ({ id: r.id, kind: r.kind, key: r.key, name: r.name, version: r.version, publisher: r.publisher, licence: r.licence, codeCount: r.codeCount, loadedAt: r.loadedAt, enabled: enabled.includes(r.key), position: enabled.includes(r.key) ? enabled.indexOf(r.key) : null }));
     });

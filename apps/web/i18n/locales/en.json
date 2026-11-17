@@ -2947,7 +2947,7 @@
       "loincCode": "LOINC {code}"
     },
     "catalog": {
-      "intro": "The laboratory and radiology tests this clinic orders, with the measures each one reports and their reference ranges, and the outside laboratories an order can be sent to. Tests are switched off, never deleted: an order keeps what it was ordered as.",
+      "intro": "The laboratory and radiology tests this clinic orders, with the measures each one reports and their reference ranges, and the outside laboratories an order can be sent to. Tests are switched off, never deleted: an order keeps what it was ordered as. Search LOINC by name or code in the LOINC field.",
       "tabTests": "Tests",
       "tabLabs": "Partner labs",
       "showInactive": "Show switched-off entries",
@@ -2976,7 +2976,11 @@
       "contact": "Contact",
       "noTests": "No tests yet.",
       "noLabs": "No partner labs yet.",
-      "saved": "Saved."
+      "saved": "Saved.",
+      "loincHint": "Search LOINC by name or code, or type a code.",
+      "loincOfficial": "LOINC: {name}",
+      "loincUnknown": "Not in the LOINC lab-order list bundled with UCMS. Check the code before you rely on it.",
+      "loincRadiology": "Radiology codes are not in the bundled list: check this code yourself."
     }
   }
 }
