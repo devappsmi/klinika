@@ -9,6 +9,7 @@ import { CATEGORY_ICON, ORDER_STATUS_COLOR, type DiagnosticTest, type OrderSumma
 const props = defineProps<{ encounterId: string; orderable: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 const { t } = useI18n();
+const auth = useAuth();
 const { fmt } = useLocalization();
 const describe = useClinicalErrors();
 
@@ -56,7 +57,7 @@ async function openDialog() {
   }
 }
 const items = computed(() =>
-  catalog.value.map((c) => ({ value: c.id, title: c.name, subtitle: [t(`orders.category.${c.category}`), c.loincCode ? `LOINC ${c.loincCode}` : null].filter(Boolean).join(' · '), category: c.category })),
+  catalog.value.map((c) => ({ value: c.id, title: c.name, subtitle: [c.code, t(`orders.category.${c.category}`), c.loincCode ? `LOINC ${c.loincCode}` : null].filter(Boolean).join(' · '), category: c.category })),
 );
 const canOrder = computed(() => form.testIds.length > 0 && (form.destination === 'internal' || Boolean(form.partnerLabId)));
 watch(() => form.destination, (d) => { if (d === 'internal') form.partnerLabId = null; });
@@ -127,7 +128,10 @@ async function submit() {
       <VCardTitle>{{ t('orders.panel.dialogTitle') }}</VCardTitle>
       <VCardText>
         <VAlert v-if="error" type="error" variant="tonal" density="compact" class="mb-3" :text="error" />
-        <p v-if="!items.length && !error" class="text-body-medium text-medium-emphasis mb-3">{{ t('orders.panel.emptyCatalog') }}</p>
+        <p v-if="!items.length && !error" class="text-body-medium text-medium-emphasis mb-3" data-testid="orders-empty-catalog">
+          {{ t('orders.panel.emptyCatalog') }}
+          <VBtn v-if="auth.can('config.manage')" variant="text" size="small" to="/settings/diagnostics" data-testid="orders-open-catalog">{{ t('orders.panel.openCatalog') }}</VBtn>
+        </p>
         <VAutocomplete v-model="form.testIds" :items="items" :label="t('orders.panel.tests')" multiple chips closable-chips density="comfortable" class="mb-3" data-testid="orders-tests">
           <template #item="{ props: p, item }"><VListItem v-bind="p" :subtitle="item.subtitle" :prepend-icon="CATEGORY_ICON[item.category]" /></template>
         </VAutocomplete>

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SAMPLE_TESTS } from '../../src/clinical/orders/sample-catalog.js';
 import { CODESETS_DIR, parseCodeSetTsv, readManifest } from '../../src/db/codesets.js';
 import { getHarness, type Harness, type Tenant } from '../support/app.js';
 import { migratorClient } from '../support/db.js';
@@ -112,9 +113,9 @@ describe('LOINC lab orders (bundled code set)', () => {
     expect((await h.as(null, { method: 'GET', url: '/v1/loinc/lab-orders?q=glucose' })).statusCode).toBe(401);
   });
 
-  describe('the seed data', () => {
-    it('every LOINC code of a laboratory test or measure is in the bundled set; the radiology codes are the ones to check by hand', async () => {
-      const seed = (await import(join(ROOT, 'scripts/seed-master-data/data.mjs'))) as { DIAGNOSTIC_TESTS: { code: string; category: string; loincCode: string | null; analytes: { name: string; loincCode: string | null }[] }[] };
+  describe('the sample catalog (the seed data of Tests & labs)', () => {
+    it('every LOINC code of a laboratory test or measure of the sample catalog is in the bundled set; the radiology codes are the ones to check by hand', async () => {
+      const seed = { DIAGNOSTIC_TESTS: SAMPLE_TESTS };
       const official = new Set(bundled().codes.map((c) => c.code));
       const notInSet: string[] = [];
       let lab = 0;
