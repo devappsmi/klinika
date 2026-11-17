@@ -22,7 +22,7 @@
  * Node 22+, no dependencies. Usage: see --help.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { DIAGNOSTIC_TESTS, DRUGS, FAVOURITE_DIAGNOSES, PARTNER_LABS, PAYERS, SERVICES, STAFF, applyPatientRules, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
+import { DRUGS, FAVOURITE_DIAGNOSES, PAYERS, SERVICES, STAFF, applyPatientRules, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
 
 const HELP = `Seed a clinic with synthetic master data (development / demo servers only).
 
@@ -453,20 +453,14 @@ async function main() {
   const newDrugs = DRUGS.filter(([name]) => !medNames.has(name.toLowerCase())).map(([name, generic, form, strength, unit, route, type, min, price]) => ({ name, generic_name: generic, form, strength: strength === '-' ? '' : strength, dispense_unit: unit, default_route: route, item_type: type, min_stock: min, price: money(price) }));
   await importFile(admin, 'drugs', ['name', 'generic_name', 'form', 'strength', 'dispense_unit', 'default_route', 'item_type', 'min_stock', 'price'], newDrugs, dryRun);
 
-  // 8b. Laboratory and radiology tests and partner labs: the catalog test orders are made from.
-  // There is no import for them; the screens' own routes are used. A server that does not have test orders yet is skipped.
+  // 8b. Laboratory and radiology tests and partner labs: the catalog test orders are made from. The same route as the
+  // "Load sample tests" button of Tests & labs (the list is in the API: sample-catalog.ts); it adds only what is missing and
+  // counts without writing under --dry-run. A server that does not have test orders yet is skipped.
   log('Tests and partner labs');
   try {
-    const haveTests = new Set((await admin.get('/v1/diagnostic-tests?all=true')).map((x) => x.code.toLowerCase()));
-    const haveLabs = new Set((await admin.get('/v1/partner-labs?all=true')).map((x) => x.name.toLowerCase()));
-    const newTests = DIAGNOSTIC_TESTS.filter((x) => !haveTests.has(x.code.toLowerCase()));
-    const newLabs = PARTNER_LABS.filter((x) => !haveLabs.has(x.name.toLowerCase()));
-    if (!dryRun) {
-      for (const x of newTests) await admin.post('/v1/diagnostic-tests', x);
-      for (const x of newLabs) await admin.post('/v1/partner-labs', x);
-    }
-    log(`  tests: ${dryRun ? 'would create' : 'created'} ${newTests.length}, already there ${DIAGNOSTIC_TESTS.length - newTests.length}`);
-    log(`  partner labs: ${dryRun ? 'would create' : 'created'} ${newLabs.length}, already there ${PARTNER_LABS.length - newLabs.length}`);
+    const r = await admin.post(`/v1/diagnostic-tests/samples${dryRun ? '?dryRun=true' : ''}`, { labs: true });
+    log(`  tests: ${dryRun ? 'would create' : 'created'} ${r.tests.created}, already there ${r.tests.existing}`);
+    log(`  partner labs: ${dryRun ? 'would create' : 'created'} ${r.labs.created}, already there ${r.labs.existing}`);
   } catch (e) {
     if (e.status !== 404) throw e;
     log('  skipped: this server has no test orders yet (update it first)');

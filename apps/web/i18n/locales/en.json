@@ -2897,7 +2897,8 @@
       "destination": "Send to",
       "lab": "Partner lab",
       "note": "Note for the laboratory (optional)",
-      "submit": "Order ({n})"
+      "submit": "Order ({n})",
+      "openCatalog": "Open Tests & labs"
     },
     "detail": {
       "title": "Order",
@@ -2981,7 +2982,16 @@
       "loincOfficial": "LOINC: {name}",
       "loincUnknown": "Not in the LOINC lab-order list bundled with UCMS. Check the code before you rely on it.",
       "loincRadiology": "Radiology codes are not in the bundled list: check this code yourself.",
-      "loincUnknownShort": "Not in the bundled list"
+      "loincUnknownShort": "Not in the bundled list",
+      "loadSamples": "Load sample tests",
+      "samplesBody": "Adds a starter catalog of common laboratory and radiology tests, with their measures, indicative adult reference ranges and LOINC codes, so you can try test orders. Edit or switch off whatever you do not need.",
+      "samplesPlanTests": "{n} tests will be added ({existing} are there already).",
+      "samplesPlanLabs": "{n} partner labs will be added ({existing} are there already).",
+      "samplesNothing": "Nothing to add: the sample tests are there already.",
+      "samplesLabs": "Also add 2 sample partner labs (invented names)",
+      "samplesNote": "A test that is there already (same code) is left as it is, also one you switched off. Reference ranges are indicative: check them before you rely on them. Radiology LOINC codes are not checked.",
+      "samplesDo": "Load",
+      "samplesDone": "Added {tests} tests and {labs} partner labs."
     }
   }
 }

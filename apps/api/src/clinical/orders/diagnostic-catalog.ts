@@ -9,6 +9,7 @@ import { TenantDb } from '../../db/tenant-db.js';
 import { OptText } from '../../pharmacy/pharmacy-common.js';
 import { TenantContext } from '../../tenant/tenant-context.js';
 import { notFound, rethrowDbGuard } from '../clinical-common.js';
+import { SAMPLE_PARTNER_LABS, SAMPLE_TESTS } from './sample-catalog.js';
 
 /** A LOINC code as it is written: up to seven digits, a hyphen, a check digit (2345-7). */
 export const Loinc = z
@@ -58,6 +59,9 @@ const TestQuery = z.object({
 const CreateLabSchema = z.object({ name: z.string().trim().min(1).max(200), contact: OptText(500) });
 const UpdateLabSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), contact: OptText(500).optional(), active: z.boolean().optional() });
 const LabQuery = z.object({ all: z.enum(['true', 'false']).default('false') });
+const SamplesQuery = z.object({ dryRun: z.enum(['true', 'false']).default('false') });
+/** `labs`: also the invented partner labs. */
+const SamplesBody = z.object({ labs: z.boolean().default(false) }).default({});
 
 const TEST_CODE_TAKEN = { diagnostic_test_code_uq: { code: 'TEST_CODE_TAKEN', message: 'Another test of this clinic has this code' } };
 const LAB_NAME_TAKEN = { partner_lab_name_uq: { code: 'LAB_NAME_TAKEN', message: 'A partner lab with this name exists already' } };
@@ -134,6 +138,56 @@ export class DiagnosticCatalogService {
     } catch (e) {
       rethrowDbGuard(e, TEST_CODE_TAKEN);
     }
+  }
+
+  /**
+   * Loads the sample catalog (sample-catalog.ts): the tests of the clinic that are not there yet — compared by code, case ignored,
+   * switched-off ones included, so a test the clinic switched off is not brought back — and, when asked, the invented partner
+   * labs. What exists is left exactly as it is. One transaction; two clicks at the same moment add each test once (the unique
+   * index decides, the loser skips). With `dryRun` nothing is written and the counts say what would be added.
+   */
+  async loadSamples(opts: { labs: boolean; dryRun: boolean }) {
+    const p = this.ctx.requirePrincipal();
+    const tenantId = this.ctx.require().tenantId;
+    return this.db.withTenant(async (tx) => {
+      const haveCodes = new Set((await tx.select({ code: diagnosticTest.code }).from(diagnosticTest)).map((x) => x.code.toLowerCase()));
+      const haveLabs = new Set((await tx.select({ name: partnerLab.name }).from(partnerLab)).map((x) => x.name.toLowerCase()));
+      const wantTests = SAMPLE_TESTS.filter((t) => !haveCodes.has(t.code.toLowerCase()));
+      const wantLabs = opts.labs ? SAMPLE_PARTNER_LABS.filter((l) => !haveLabs.has(l.name.toLowerCase())) : [];
+      const out = {
+        dryRun: opts.dryRun,
+        tests: { created: 0, existing: SAMPLE_TESTS.length - wantTests.length },
+        labs: { created: 0, existing: opts.labs ? SAMPLE_PARTNER_LABS.length - wantLabs.length : 0 },
+      };
+      if (opts.dryRun) {
+        out.tests.created = wantTests.length;
+        out.labs.created = wantLabs.length;
+        return out;
+      }
+      for (const t of wantTests) {
+        const [row] = await tx.insert(diagnosticTest).values({ organizationId: tenantId, code: t.code, name: t.name, category: t.category, loincCode: t.loincCode, createdBy: p.userId, updatedBy: p.userId }).onConflictDoNothing().returning();
+        if (!row) {
+          out.tests.existing++; // another request was faster
+          continue;
+        }
+        const analytes = t.analytes.length
+          ? await tx.insert(diagnosticTestAnalyte).values(t.analytes.map((a, sort) => ({ organizationId: tenantId, testId: row.id, name: a.name, loincCode: a.loincCode, unit: a.unit, refLow: a.refLow === null ? null : String(a.refLow), refHigh: a.refHigh === null ? null : String(a.refHigh), refText: a.refText, sort }))).returning()
+          : [];
+        await this.audit.record(tx, { action: 'diagnostic_test.created', category: 'change', resourceType: 'diagnostic_test', resourceId: row.id, newValue: testView(row, analytes), metadata: { sample: true } });
+        out.tests.created++;
+      }
+      for (const l of wantLabs) {
+        const [row] = await tx.insert(partnerLab).values({ organizationId: tenantId, name: l.name, contact: l.contact, createdBy: p.userId, updatedBy: p.userId }).onConflictDoNothing().returning();
+        if (!row) {
+          out.labs.existing++;
+          continue;
+        }
+        await this.audit.record(tx, { action: 'partner_lab.created', category: 'change', resourceType: 'partner_lab', resourceId: row.id, newValue: labView(row), metadata: { sample: true } });
+        out.labs.created++;
+      }
+      await this.audit.record(tx, { action: 'diagnostic_catalog.samples_loaded', category: 'change', resourceType: 'diagnostic_catalog', newValue: { tests: out.tests.created, labs: out.labs.created } });
+      return out;
+    });
   }
 
   async updateTest(id: string, dto: z.infer<typeof UpdateTestSchema>) {
@@ -241,6 +295,14 @@ export class DiagnosticCatalogController {
   @RequirePermission('config.manage')
   createTest(@Body(new ZodValidationPipe(CreateTestSchema)) dto: z.infer<typeof CreateTestSchema>) {
     return this.svc.createTest(dto);
+  }
+
+  /** The sample catalog (sample-catalog.ts): what is not there yet is added; `?dryRun=true` only counts. */
+  @Post('diagnostic-tests/samples')
+  @HttpCode(200)
+  @RequirePermission('config.manage')
+  samples(@Query(new ZodValidationPipe(SamplesQuery)) q: z.infer<typeof SamplesQuery>, @Body(new ZodValidationPipe(SamplesBody)) body: z.infer<typeof SamplesBody>) {
+    return this.svc.loadSamples({ labs: body.labs, dryRun: q.dryRun === 'true' });
   }
 
   @Patch('diagnostic-tests/:id')

@@ -239,6 +239,8 @@ export const ENDPOINTS: EndpointSpec[] = [
   E('GET', '/v1/diagnostic-tests', ['clinical.read', 'config.manage'], () => ({ method: 'GET', url: '/v1/diagnostic-tests?all=true' })),
   E('GET', '/v1/diagnostic-tests/:id', ['clinical.read', 'config.manage'], (_s, o) => ({ method: 'GET', url: `/v1/diagnostic-tests/${o.orders.testId}` })),
   E('POST', '/v1/diagnostic-tests', ['config.manage'], () => ({ method: 'POST', url: '/v1/diagnostic-tests', payload: { code: `SW-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: 'Sweep test', category: 'laboratory' } })),
+  // The sweep only counts (dryRun): it must not fill the harness clinics' catalogs.
+  E('POST', '/v1/diagnostic-tests/samples', ['config.manage'], () => ({ method: 'POST', url: '/v1/diagnostic-tests/samples?dryRun=true', payload: { labs: true } })),
   E('PATCH', '/v1/diagnostic-tests/:id', ['config.manage'], (_s, o) => ({ method: 'PATCH', url: `/v1/diagnostic-tests/${o.orders.testId}`, payload: { name: 'pwned' } })),
   E('GET', '/v1/partner-labs', ['clinical.read', 'config.manage'], () => ({ method: 'GET', url: '/v1/partner-labs?all=true' })),
   E('POST', '/v1/partner-labs', ['config.manage'], () => ({ method: 'POST', url: '/v1/partner-labs', payload: { name: `Sweep lab ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` } })),

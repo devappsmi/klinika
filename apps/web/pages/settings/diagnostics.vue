@@ -77,6 +77,55 @@ async function setTestActive(test: DiagnosticTest, active: boolean) {
   }
 }
 
+// ---- sample tests ----------------------------------------------------------------------------
+interface SamplePlan { dryRun: boolean; tests: { created: number; existing: number }; labs: { created: number; existing: number } }
+const sampleOpen = ref(false);
+const sampleLabs = ref(true);
+const samplePlan = ref<SamplePlan | null>(null);
+const sampleError = ref<string | null>(null);
+const sampleBusy = ref(false);
+const sampleLoading = ref(false);
+let planSeq = 0;
+/** What loading would add, counted by the server: nothing is written. */
+async function planSamples() {
+  const mine = ++planSeq;
+  sampleLoading.value = true;
+  sampleError.value = null;
+  try {
+    const plan = await apiCall<SamplePlan>('/v1/diagnostic-tests/samples', { method: 'POST', query: { dryRun: 'true' }, body: { labs: sampleLabs.value } });
+    if (mine === planSeq) samplePlan.value = plan;
+  } catch (e) {
+    if (mine === planSeq) {
+      samplePlan.value = null;
+      sampleError.value = describe(e);
+    }
+  } finally {
+    if (mine === planSeq) sampleLoading.value = false;
+  }
+}
+function openSamples() {
+  samplePlan.value = null;
+  sampleOpen.value = true;
+  void planSamples();
+}
+watch(sampleLabs, () => { if (sampleOpen.value) void planSamples(); });
+const sampleNothing = computed(() => samplePlan.value !== null && samplePlan.value.tests.created === 0 && samplePlan.value.labs.created === 0);
+async function loadSamples() {
+  if (sampleBusy.value || sampleLoading.value || !samplePlan.value || sampleNothing.value) return;
+  sampleBusy.value = true;
+  sampleError.value = null;
+  try {
+    const r = await apiCall<SamplePlan>('/v1/diagnostic-tests/samples', { method: 'POST', body: { labs: sampleLabs.value } });
+    sampleOpen.value = false;
+    snackbar.value = t('orders.catalog.samplesDone', { tests: r.tests.created, labs: r.labs.created });
+    await Promise.all([refreshTests(), refreshLabs()]);
+  } catch (e) {
+    sampleError.value = describe(e);
+  } finally {
+    sampleBusy.value = false;
+  }
+}
+
 // ---- lab dialog ------------------------------------------------------------------------------
 const labDialog = ref(false);
 const labEditing = ref<PartnerLab | null>(null);
@@ -112,6 +161,7 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
   <div class="d-flex align-center flex-wrap ga-3 mb-2">
     <h1 class="text-headline-small">{{ t('nav.diagnostics') }}</h1>
     <VSpacer />
+    <VBtn v-if="canManage && tab === 'tests'" variant="outlined" prepend-icon="mdi-flask-plus-outline" data-testid="samples-open" @click="openSamples">{{ t('orders.catalog.loadSamples') }}</VBtn>
     <VBtn v-if="canManage && tab === 'tests'" color="primary" prepend-icon="mdi-plus" data-testid="test-add" @click="openTest(null)">{{ t('orders.catalog.addTest') }}</VBtn>
     <VBtn v-if="canManage && tab === 'labs'" color="primary" prepend-icon="mdi-plus" data-testid="lab-add" @click="openLab(null)">{{ t('orders.catalog.addLab') }}</VBtn>
   </div>
@@ -162,7 +212,12 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
             <VBtn v-if="canManage" size="small" variant="text" :color="x.active ? 'error' : 'primary'" @click="setTestActive(x, !x.active)">{{ x.active ? t('orders.catalog.switchOff') : t('orders.catalog.switchOn') }}</VBtn>
           </td>
         </tr>
-        <tr v-if="!(tests ?? []).length"><td colspan="6" class="text-center text-medium-emphasis pa-6">{{ t('orders.catalog.noTests') }}</td></tr>
+        <tr v-if="!(tests ?? []).length">
+          <td colspan="6" class="text-center text-medium-emphasis pa-6">
+            {{ t('orders.catalog.noTests') }}
+            <div v-if="canManage" class="mt-3"><VBtn variant="tonal" color="primary" prepend-icon="mdi-flask-plus-outline" data-testid="samples-open-empty" @click="openSamples">{{ t('orders.catalog.loadSamples') }}</VBtn></div>
+          </td>
+        </tr>
       </tbody>
     </VTable>
   </VCard>
@@ -222,6 +277,31 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
         <VSpacer />
         <VBtn variant="text" @click="dialog = false">{{ t('actions.cancel') }}</VBtn>
         <VBtn color="primary" variant="flat" :disabled="!valid" :loading="busy" data-testid="test-save" @click="saveTest">{{ t('actions.save') }}</VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
+
+  <VDialog v-model="sampleOpen" max-width="520">
+    <VCard data-testid="samples-dialog">
+      <VCardTitle>{{ t('orders.catalog.loadSamples') }}</VCardTitle>
+      <VCardText>
+        <VAlert v-if="sampleError" type="error" variant="tonal" density="compact" class="mb-3" :text="sampleError" />
+        <p class="text-body-medium mb-3">{{ t('orders.catalog.samplesBody') }}</p>
+        <VProgressLinear v-if="sampleLoading" indeterminate class="mb-3" />
+        <template v-if="samplePlan">
+          <p v-if="sampleNothing" class="text-body-medium font-weight-medium mb-2" data-testid="samples-nothing">{{ t('orders.catalog.samplesNothing') }}</p>
+          <template v-else>
+            <p class="text-body-medium font-weight-medium mb-1" data-testid="samples-plan">{{ t('orders.catalog.samplesPlanTests', { n: samplePlan.tests.created, existing: samplePlan.tests.existing }) }}</p>
+            <p v-if="sampleLabs" class="text-body-medium font-weight-medium mb-1">{{ t('orders.catalog.samplesPlanLabs', { n: samplePlan.labs.created, existing: samplePlan.labs.existing }) }}</p>
+          </template>
+        </template>
+        <VCheckbox v-model="sampleLabs" :label="t('orders.catalog.samplesLabs')" density="compact" hide-details color="primary" data-testid="samples-labs" />
+        <p class="text-body-small text-medium-emphasis mt-2">{{ t('orders.catalog.samplesNote') }}</p>
+      </VCardText>
+      <VCardActions>
+        <VSpacer />
+        <VBtn variant="text" @click="sampleOpen = false">{{ t('actions.cancel') }}</VBtn>
+        <VBtn color="primary" variant="flat" :disabled="!samplePlan || sampleNothing || sampleLoading" :loading="sampleBusy" data-testid="samples-load" @click="loadSamples">{{ t('orders.catalog.samplesDo') }}</VBtn>
       </VCardActions>
     </VCard>
   </VDialog>
