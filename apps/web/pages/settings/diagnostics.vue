@@ -4,7 +4,7 @@ import { CATEGORY_ICON, ORDER_CATEGORIES, rangeText, useResultNumber, type Diagn
 /**
  * Tests and partner labs (FR-ORD-002, 003, 005): the laboratory and radiology tests this clinic orders, each with its LOINC
  * code and the measures it reports — unit and reference range, against which a result is flagged — and the outside
- * laboratories an order can be sent to. LOINC codes are typed here; UCMS does not bundle the LOINC table. An entry is
+ * laboratories an order can be sent to. LOINC codes are searched in the LOINC Universal Lab Orders list bundled with UCMS, or typed. An entry is
  * switched off, never deleted: an order keeps what it was ordered as.
  */
 const { t } = useI18n();
@@ -23,13 +23,14 @@ const { data: loinc } = useApi<{ set: { name: string; version: string; publisher
 const { data: labs, refresh: refreshLabs, error: labsError } = useApi<PartnerLab[]>('/v1/partner-labs', { query: computed(() => ({ all: String(showInactive.value) })) });
 
 // ---- test dialog -----------------------------------------------------------------------------
-interface AnalyteForm { id?: string; name: string; loincCode: string; unit: string; refLow: number | string | null; refHigh: number | string | null; refText: string }
+interface AnalyteForm { id?: string; key: number; name: string; loincCode: string; unit: string; refLow: number | string | null; refHigh: number | string | null; refText: string }
 const dialog = ref(false);
 const editing = ref<DiagnosticTest | null>(null);
 const form = reactive({ code: '', name: '', category: 'laboratory' as OrderCategory, loincCode: '', active: true, analytes: [] as AnalyteForm[] });
 const busy = ref(false);
 const error = ref<string | null>(null);
-const blank = (): AnalyteForm => ({ name: '', loincCode: '', unit: '', refLow: null, refHigh: null, refText: '' });
+let rowKey = 0; // a row keeps its own state (suggestions of its LOINC field) whatever is removed above it
+const blank = (): AnalyteForm => ({ key: ++rowKey, name: '', loincCode: '', unit: '', refLow: null, refHigh: null, refText: '' });
 
 function openTest(test: DiagnosticTest | null) {
   editing.value = test;
@@ -39,7 +40,7 @@ function openTest(test: DiagnosticTest | null) {
     category: test?.category ?? 'laboratory',
     loincCode: test?.loincCode ?? '',
     active: test?.active ?? true,
-    analytes: (test?.analytes ?? []).filter((a) => a.active !== false).map((a) => ({ id: a.id, name: a.name, loincCode: a.loincCode ?? '', unit: a.unit ?? '', refLow: a.refLow, refHigh: a.refHigh, refText: a.refText ?? '' })),
+    analytes: (test?.analytes ?? []).filter((a) => a.active !== false).map((a) => ({ id: a.id, key: ++rowKey, name: a.name, loincCode: a.loincCode ?? '', unit: a.unit ?? '', refLow: a.refLow, refHigh: a.refHigh, refText: a.refText ?? '' })),
   });
   error.value = null;
   dialog.value = true;
@@ -203,10 +204,10 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
 
         <h3 class="text-title-small mt-2 mb-1">{{ t('orders.catalog.measures') }}</h3>
         <p class="text-body-small text-medium-emphasis mb-3">{{ t('orders.catalog.measuresHint') }}</p>
-        <div v-for="(a, n) in form.analytes" :key="a.id ?? n" class="mb-2" :data-testid="`analyte-${n}`">
+        <div v-for="(a, n) in form.analytes" :key="a.key" class="mb-2" :data-testid="`analyte-${n}`">
           <VRow dense align="start">
             <VCol cols="12" sm="3"><VTextField v-model="a.name" :label="t('orders.catalog.measure')" density="compact" maxlength="200" :data-testid="`analyte-name-${n}`" /></VCol>
-            <VCol cols="6" sm="2"><ClinicalLoincField v-model="a.loincCode" :label="t('orders.catalog.loinc')" :category="form.category" density="compact" :data-testid="`analyte-loinc-${n}`" @pick="(h) => { if (!a.name.trim()) a.name = h.display; }" /></VCol>
+            <VCol cols="6" sm="2"><ClinicalLoincField v-model="a.loincCode" :label="t('orders.catalog.loinc')" :category="form.category" density="compact" measure :data-testid="`analyte-loinc-${n}`" @pick="(h) => { if (!a.name.trim()) a.name = h.display; }" /></VCol>
             <VCol cols="6" sm="1"><VTextField v-model="a.unit" :label="t('orders.catalog.unit')" density="compact" maxlength="30" /></VCol>
             <VCol cols="6" sm="2"><VTextField v-model="a.refLow" type="number" step="any" :label="t('orders.catalog.refLow')" density="compact" :error="rangeBad(a)" :data-testid="`analyte-low-${n}`" /></VCol>
             <VCol cols="6" sm="2"><VTextField v-model="a.refHigh" type="number" step="any" :label="t('orders.catalog.refHigh')" density="compact" :error="rangeBad(a)" :error-messages="rangeBad(a) ? t('orders.catalog.rangeUpsideDown') : undefined" :data-testid="`analyte-high-${n}`" /></VCol>
@@ -215,6 +216,7 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
           </VRow>
         </div>
         <VBtn size="small" variant="text" prepend-icon="mdi-plus" data-testid="analyte-add" @click="form.analytes.push(blank())">{{ t('orders.catalog.addMeasure') }}</VBtn>
+        <p v-if="loinc?.set" class="text-body-small text-medium-emphasis mt-4 mb-0" data-testid="loinc-notice-dialog">{{ loinc.set.licence }}</p>
       </VCardText>
       <VCardActions>
         <VSpacer />

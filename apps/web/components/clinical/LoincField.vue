@@ -5,7 +5,7 @@
  * the bundled list is said so, not refused. Radiology codes are not in that list: nothing is checked for them.
  */
 const model = defineModel<string>({ required: true });
-const props = defineProps<{ label: string; category?: 'laboratory' | 'radiology'; density?: 'compact' | 'comfortable' | 'default' }>();
+const props = defineProps<{ label: string; category?: 'laboratory' | 'radiology'; density?: 'compact' | 'comfortable' | 'default'; /** A measure of a test (a narrow field): its hints are short. */ measure?: boolean }>();
 const emit = defineEmits<{ pick: [hit: { code: string; display: string }] }>();
 const { t } = useI18n();
 
@@ -22,25 +22,28 @@ let seqCheck = 0; // the check of the code in the field (separate counters: neit
 let timer: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(timer));
 
-async function fetchHits(q: string): Promise<Hit[]> {
-  const r = await apiCall<{ rows: Hit[] }>('/v1/loinc/lab-orders', { query: { q } });
-  return r.rows;
+interface Answer { set: unknown; rows: Hit[] }
+async function fetchHits(q: string): Promise<Answer> {
+  return apiCall<Answer>('/v1/loinc/lab-orders', { query: { q } });
 }
+/** What the bundled list says of a code, per code: the list is the same all session, so a code is asked once. */
+const verdicts = new Map<string, Hit | null>();
 
 // Suggestions follow what is typed, a moment after typing stops; an answer for older text is dropped.
 // (A single-value combobox makes the typed text its value at once, so the text is not compared with the value.)
 let picked = '';
 watch(search, (text) => {
   clearTimeout(timer);
+  const mine = ++seqHits; // whatever the text becomes, an answer for older text is dropped
   const q = (text ?? '').trim();
+  if (q !== picked) picked = ''; // typing the picked text again later searches again
   if (!lookup.value || q.length < 2 || q === picked) {
-    if (q.length < 2) items.value = [];
+    if (q.length < 2 || !lookup.value) items.value = [];
     return;
   }
-  const mine = ++seqHits;
   timer = setTimeout(async () => {
     try {
-      const rows = await fetchHits(q);
+      const rows = (await fetchHits(q)).rows;
       if (mine === seqHits) items.value = rows;
     } catch {
       if (mine === seqHits) items.value = [];
@@ -53,17 +56,23 @@ async function check(code: string) {
   const mine = ++seqCheck;
   known.value = null;
   checked.value = false;
-  if (!lookup.value || !SHAPE.test(code.trim())) return;
+  const c = code.trim();
+  if (!lookup.value || !SHAPE.test(c)) return;
   try {
-    const hit = (await fetchHits(code.trim())).find((r) => r.code === code.trim()) ?? null;
+    if (!verdicts.has(c)) {
+      const r = await fetchHits(c);
+      if (!r.set) return; // the list is not loaded on this server: nothing to say about the code
+      verdicts.set(c, r.rows.find((x) => x.code === c) ?? null);
+    }
     if (mine !== seqCheck) return;
-    known.value = hit;
+    known.value = verdicts.get(c) ?? null;
     checked.value = true;
   } catch {
     /* no answer: no hint */
   }
 }
 watch([model, () => props.category], ([v]) => { void check(v ?? ''); }, { immediate: true });
+watch(() => props.category, () => { items.value = []; });
 
 function onPick(value: unknown) {
   const code = typeof value === 'string' ? value : ((value as Hit | null)?.code ?? '');
@@ -76,9 +85,10 @@ function onPick(value: unknown) {
 }
 const hint = computed(() => {
   const v = (model.value ?? '').trim();
-  if (!v) return t('orders.catalog.loincHint');
-  if (props.category === 'radiology') return t('orders.catalog.loincRadiology');
+  if (!v) return props.measure ? undefined : t('orders.catalog.loincHint');
+  if (props.category === 'radiology') return props.measure ? undefined : t('orders.catalog.loincRadiology');
   if (!SHAPE.test(v) || !checked.value) return undefined;
+  if (props.measure) return known.value ? undefined : t('orders.catalog.loincUnknownShort'); // picking a suggestion named the measure already
   return known.value ? t('orders.catalog.loincOfficial', { name: known.value.display }) : t('orders.catalog.loincUnknown');
 });
 const rule = (v: string) => !v || SHAPE.test(v.trim()) || t('orders.catalog.loincInvalid');
@@ -97,6 +107,7 @@ const rule = (v: string) => !v || SHAPE.test(v.trim()) || t('orders.catalog.loin
     persistent-hint
     hide-details="auto"
     :rules="[rule]"
+    validate-on="blur"
     no-filter
     hide-no-data
     clearable

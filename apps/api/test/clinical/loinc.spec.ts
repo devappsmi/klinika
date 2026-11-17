@@ -36,6 +36,9 @@ describe('LOINC lab orders (bundled code set)', () => {
     const { set, codes } = bundled();
     expect(set).toMatchObject({ kind: 'lab_order', current: true, version: '2026-11' });
     expect(set.licence).toMatch(/LOINC.*Regenstrief Institute.*loinc\.org\/license/s);
+    expect(set.licence).toMatch(/registered United States trademark of Regenstrief Institute/);
+    // The notice in NOTICE.md and the one served are the same words.
+    expect(readFileSync(join(ROOT, 'NOTICE.md'), 'utf8')).toContain(set.licence.replace(' LOINC® is a registered', '\n\nLOINC® is a registered').split('\n\n')[0]!);
     expect(set.publisher).toMatch(/Regenstrief/);
     expect(codes.length).toBeGreaterThan(1500);
     for (const c of codes) {

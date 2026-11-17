@@ -78,7 +78,7 @@ const labView = (l: PartnerLabRow) => ({ id: l.id, name: l.name, contact: l.cont
 /**
  * The clinic's catalog of laboratory and radiology tests (FR-ORD-002) with what each measures — unit and reference range
  * (FR-ORD-005) — and the outside laboratories an order can go to (FR-ORD-003). Entries are switched off, never deleted: an
- * order keeps what it was ordered as. LOINC codes are typed by the clinic; UCMS does not bundle the LOINC table. Reading the
+ * order keeps what it was ordered as. LOINC codes are typed by the clinic or searched in the LOINC Universal Lab Orders list bundled with UCMS (loinc.ts); the whole LOINC table is not bundled. Reading the
  * catalog is not a read of a clinical record, so it is not logged (as for the medication catalog).
  */
 @Injectable()

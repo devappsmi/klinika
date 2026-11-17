@@ -2959,7 +2959,7 @@
       "name": "Name",
       "category": "Category",
       "loinc": "LOINC code",
-      "loincInvalid": "A LOINC code looks like 2345-7.",
+      "loincInvalid": "Pick a suggestion, or type a code like 2345-7.",
       "measures": "Measures",
       "measuresHint": "What the test reports. A result is flagged low or high against the range.",
       "measure": "Measure",
@@ -2980,7 +2980,8 @@
       "loincHint": "Search LOINC by name or code, or type a code.",
       "loincOfficial": "LOINC: {name}",
       "loincUnknown": "Not in the LOINC lab-order list bundled with UCMS. Check the code before you rely on it.",
-      "loincRadiology": "Radiology codes are not in the bundled list: check this code yourself."
+      "loincRadiology": "Radiology codes are not in the bundled list: check this code yourself.",
+      "loincUnknownShort": "Not in the bundled list"
     }
   }
 }
