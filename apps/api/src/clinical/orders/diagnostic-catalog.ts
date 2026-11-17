@@ -10,7 +10,7 @@ import { OptText } from '../../pharmacy/pharmacy-common.js';
 import { TenantContext } from '../../tenant/tenant-context.js';
 import { notFound, rethrowDbGuard } from '../clinical-common.js';
 
-/** A LOINC code as it is written: up to five digits, a hyphen, a check digit (2345-7). */
+/** A LOINC code as it is written: up to seven digits, a hyphen, a check digit (2345-7). */
 export const Loinc = z
   .string()
   .trim()
@@ -78,7 +78,7 @@ const labView = (l: PartnerLabRow) => ({ id: l.id, name: l.name, contact: l.cont
 /**
  * The clinic's catalog of laboratory and radiology tests (FR-ORD-002) with what each measures — unit and reference range
  * (FR-ORD-005) — and the outside laboratories an order can go to (FR-ORD-003). Entries are switched off, never deleted: an
- * order keeps what it was ordered as. LOINC codes are typed by the clinic; UCMS does not bundle the LOINC table. Reading the
+ * order keeps what it was ordered as. LOINC codes are typed by the clinic or searched in the LOINC Universal Lab Orders list bundled with UCMS (loinc.ts); the whole LOINC table is not bundled. Reading the
  * catalog is not a read of a clinical record, so it is not logged (as for the medication catalog).
  */
 @Injectable()

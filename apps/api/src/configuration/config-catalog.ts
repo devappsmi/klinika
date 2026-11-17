@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isIanaTimezone } from '../common/timezone.js';
-import { BUNDLED_CODE_SET_KEYS } from '../db/codesets.js';
+import { CODING_SET_KEYS } from '../db/codesets.js';
 import {
   DEFAULT_HEADER,
   DEFAULT_INVOICE,
@@ -243,7 +243,7 @@ export const CONFIG_CATALOG = [
     key: 'clinical.bundled_code_sets',
     group: 'clinical',
     scope: 'organization',
-    schema: z.array(z.enum(BUNDLED_CODE_SET_KEYS)).max(BUNDLED_CODE_SET_KEYS.length).refine((a) => new Set(a).size === a.length, 'each set once'),
+    schema: z.array(z.enum(CODING_SET_KEYS)).max(CODING_SET_KEYS.length).refine((a) => new Set(a).size === a.length, 'each set once'),
     default: ['icd10_who'],
   }),
 

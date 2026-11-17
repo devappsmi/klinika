@@ -9,7 +9,7 @@ const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 export const systemCodeSystem = pgTable('system_code_system', {
   id: uuid('id').primaryKey().defaultRandom(),
-  kind: text('kind', { enum: ['diagnosis', 'procedure'] }).notNull(),
+  kind: text('kind', { enum: ['diagnosis', 'procedure', 'lab_order'] }).notNull(),
   key: text('key').notNull(),
   name: text('name').notNull(),
   version: text('version').notNull(),

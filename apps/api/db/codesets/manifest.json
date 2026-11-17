@@ -20,6 +20,16 @@
       "licence": "Public domain (United States government work).",
       "file": "icd10-cm-2026-04.tsv.gz",
       "current": true
+    },
+    {
+      "key": "loinc_lab_orders",
+      "version": "2026-11",
+      "kind": "lab_order",
+      "name": "LOINC Universal Lab Orders Value Set",
+      "publisher": "Regenstrief Institute, Inc. (LOINC)",
+      "licence": "This material contains content from LOINC (http://loinc.org). LOINC is copyright © 1995-2026, Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc.",
+      "file": "loinc-lab-orders-2026-11.tsv.gz",
+      "current": true
     }
   ]
 }

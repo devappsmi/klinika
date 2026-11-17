@@ -243,6 +243,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   E('GET', '/v1/partner-labs', ['clinical.read', 'config.manage'], () => ({ method: 'GET', url: '/v1/partner-labs?all=true' })),
   E('POST', '/v1/partner-labs', ['config.manage'], () => ({ method: 'POST', url: '/v1/partner-labs', payload: { name: `Sweep lab ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` } })),
   E('PATCH', '/v1/partner-labs/:id', ['config.manage'], (_s, o) => ({ method: 'PATCH', url: `/v1/partner-labs/${o.orders.labId}`, payload: { name: 'pwned' } })),
+  E('GET', '/v1/loinc/lab-orders', ['config.manage', 'clinical.read'], () => ({ method: 'GET', url: '/v1/loinc/lab-orders?q=hemoglobin' })),
   E('POST', '/v1/encounters/:id/orders', ['clinical.write'], (_s, o) => ({ method: 'POST', url: `/v1/encounters/${o.clinical.signedEncounterId}/orders`, payload: { testIds: [o.orders.testId] } })),
   E('GET', '/v1/encounters/:id/orders', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/encounters/${o.clinical.signedEncounterId}/orders` })),
   E('GET', '/v1/orders', ['clinical.read'], (_s, o) => ({ method: 'GET', url: `/v1/orders?q=${encodeURIComponent(o.marker)}` })),

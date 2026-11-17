@@ -11,6 +11,7 @@ import { PrescriptionsController, PrescriptionsService } from './prescriptions/p
 import { QueueController, QueueService } from './queue/queue.js';
 import { VisitsController, VisitsService } from './visits/visits.js';
 import { DiagnosticCatalogController, DiagnosticCatalogService } from './orders/diagnostic-catalog.js';
+import { LoincController, LoincService } from './orders/loinc.js';
 import { OrdersController, OrdersService } from './orders/orders.js';
 
 /**
@@ -19,8 +20,8 @@ import { OrdersController, OrdersService } from './orders/orders.js';
  * (migration 0006) and every route is in the two-tenant harness.
  */
 @Module({
-  controllers: [PatientsController, ConsentsController, QueueController, EncountersController, PrescriptionsController, MedicationsController, CodeSystemsController, CodesController, PractitionersController, VisitsController, DiagnosticCatalogController, OrdersController],
-  providers: [PatientsService, ConsentsService, QueueService, EncountersService, PrescriptionsService, CatalogsService, PractitionersService, VisitsService, DiagnosticCatalogService, OrdersService],
+  controllers: [PatientsController, ConsentsController, QueueController, EncountersController, PrescriptionsController, MedicationsController, CodeSystemsController, CodesController, PractitionersController, VisitsController, DiagnosticCatalogController, OrdersController, LoincController],
+  providers: [PatientsService, ConsentsService, QueueService, EncountersService, PrescriptionsService, CatalogsService, PractitionersService, VisitsService, DiagnosticCatalogService, OrdersService, LoincService],
   exports: [PatientsService],
 })
 export class ClinicalModule {}

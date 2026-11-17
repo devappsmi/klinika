@@ -5,14 +5,15 @@
  *   staff accounts (doctors, nurses, midwife, pharmacy, front desk, cashiers, manager)
  *   practitioner registry (invented licence numbers) and doctors' weekly schedules
  *   service catalogue + self-pay prices, payers + contracts + their price lists
- *   drugs and consumables with prices, patients (some enrolled with a payer)
+ *   drugs and consumables with prices, laboratory and radiology tests (with LOINC codes and reference
+ *   ranges) and two partner labs, patients (some enrolled with a payer)
  *   favourite ICD-10 diagnoses for the new doctors, optionally an opening stock
  *
  * Everything goes through the clinic's own API, signed in as its Clinic Administrator: the
  * same path as the screens and the master data import (FR-ADM-016), so tenant isolation,
  * validation, the database guards and the audit trail all apply. Nothing touches SQL.
  *
- * Re-running is safe: what is already there (same e-mail, code, drug name, patient name +
+ * Re-running is safe: what is already there (same e-mail, code, drug name, test code, partner lab name, patient name +
  * date of birth, the opening stock receipt) is skipped, so a second run only adds what is missing.
  *
  * It refuses a server whose Terms of Service are final (not drafts): drafts are accepted only
@@ -21,7 +22,7 @@
  * Node 22+, no dependencies. Usage: see --help.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { DRUGS, FAVOURITE_DIAGNOSES, PAYERS, SERVICES, STAFF, applyPatientRules, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
+import { DIAGNOSTIC_TESTS, DRUGS, FAVOURITE_DIAGNOSES, PARTNER_LABS, PAYERS, SERVICES, STAFF, applyPatientRules, licenceFor, patientKey, patients as makePatients, rng } from './seed-master-data/data.mjs';
 
 const HELP = `Seed a clinic with synthetic master data (development / demo servers only).
 
@@ -49,7 +50,6 @@ Options
   --dry-run                show what would be created; changes no clinic data (it still signs in
                            and runs the import's dry-run check, both of which are audited)
   --any-currency           load the rupiah numbers into a clinic that is not in IDR
-  --help
   --help`;
 
 // ---- arguments -------------------------------------------------------------------------------
@@ -452,6 +452,25 @@ async function main() {
   const medNames = await medicationNames(admin);
   const newDrugs = DRUGS.filter(([name]) => !medNames.has(name.toLowerCase())).map(([name, generic, form, strength, unit, route, type, min, price]) => ({ name, generic_name: generic, form, strength: strength === '-' ? '' : strength, dispense_unit: unit, default_route: route, item_type: type, min_stock: min, price: money(price) }));
   await importFile(admin, 'drugs', ['name', 'generic_name', 'form', 'strength', 'dispense_unit', 'default_route', 'item_type', 'min_stock', 'price'], newDrugs, dryRun);
+
+  // 8b. Laboratory and radiology tests and partner labs: the catalog test orders are made from.
+  // There is no import for them; the screens' own routes are used. A server that does not have test orders yet is skipped.
+  log('Tests and partner labs');
+  try {
+    const haveTests = new Set((await admin.get('/v1/diagnostic-tests?all=true')).map((x) => x.code.toLowerCase()));
+    const haveLabs = new Set((await admin.get('/v1/partner-labs?all=true')).map((x) => x.name.toLowerCase()));
+    const newTests = DIAGNOSTIC_TESTS.filter((x) => !haveTests.has(x.code.toLowerCase()));
+    const newLabs = PARTNER_LABS.filter((x) => !haveLabs.has(x.name.toLowerCase()));
+    if (!dryRun) {
+      for (const x of newTests) await admin.post('/v1/diagnostic-tests', x);
+      for (const x of newLabs) await admin.post('/v1/partner-labs', x);
+    }
+    log(`  tests: ${dryRun ? 'would create' : 'created'} ${newTests.length}, already there ${DIAGNOSTIC_TESTS.length - newTests.length}`);
+    log(`  partner labs: ${dryRun ? 'would create' : 'created'} ${newLabs.length}, already there ${PARTNER_LABS.length - newLabs.length}`);
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    log('  skipped: this server has no test orders yet (update it first)');
+  }
 
   // 9. Patients.
   log('Patients');

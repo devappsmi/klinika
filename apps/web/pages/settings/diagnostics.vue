@@ -4,7 +4,7 @@ import { CATEGORY_ICON, ORDER_CATEGORIES, rangeText, useResultNumber, type Diagn
 /**
  * Tests and partner labs (FR-ORD-002, 003, 005): the laboratory and radiology tests this clinic orders, each with its LOINC
  * code and the measures it reports — unit and reference range, against which a result is flagged — and the outside
- * laboratories an order can be sent to. LOINC codes are typed here; UCMS does not bundle the LOINC table. An entry is
+ * laboratories an order can be sent to. LOINC codes are searched in the LOINC Universal Lab Orders list bundled with UCMS, or typed. An entry is
  * switched off, never deleted: an order keeps what it was ordered as.
  */
 const { t } = useI18n();
@@ -19,16 +19,18 @@ const category = ref<OrderCategory | ''>('');
 const snackbar = ref<string | null>(null);
 
 const { data: tests, refresh: refreshTests, error: testsError } = useApi<DiagnosticTest[]>('/v1/diagnostic-tests', { query: computed(() => ({ all: String(showInactive.value), ...(category.value ? { category: category.value } : {}) })) });
+const { data: loinc } = useApi<{ set: { name: string; version: string; publisher: string; licence: string } | null }>('/v1/loinc/lab-orders');
 const { data: labs, refresh: refreshLabs, error: labsError } = useApi<PartnerLab[]>('/v1/partner-labs', { query: computed(() => ({ all: String(showInactive.value) })) });
 
 // ---- test dialog -----------------------------------------------------------------------------
-interface AnalyteForm { id?: string; name: string; loincCode: string; unit: string; refLow: number | string | null; refHigh: number | string | null; refText: string }
+interface AnalyteForm { id?: string; key: number; name: string; loincCode: string; unit: string; refLow: number | string | null; refHigh: number | string | null; refText: string }
 const dialog = ref(false);
 const editing = ref<DiagnosticTest | null>(null);
 const form = reactive({ code: '', name: '', category: 'laboratory' as OrderCategory, loincCode: '', active: true, analytes: [] as AnalyteForm[] });
 const busy = ref(false);
 const error = ref<string | null>(null);
-const blank = (): AnalyteForm => ({ name: '', loincCode: '', unit: '', refLow: null, refHigh: null, refText: '' });
+let rowKey = 0; // a row keeps its own state (suggestions of its LOINC field) whatever is removed above it
+const blank = (): AnalyteForm => ({ key: ++rowKey, name: '', loincCode: '', unit: '', refLow: null, refHigh: null, refText: '' });
 
 function openTest(test: DiagnosticTest | null) {
   editing.value = test;
@@ -38,14 +40,13 @@ function openTest(test: DiagnosticTest | null) {
     category: test?.category ?? 'laboratory',
     loincCode: test?.loincCode ?? '',
     active: test?.active ?? true,
-    analytes: (test?.analytes ?? []).filter((a) => a.active !== false).map((a) => ({ id: a.id, name: a.name, loincCode: a.loincCode ?? '', unit: a.unit ?? '', refLow: a.refLow, refHigh: a.refHigh, refText: a.refText ?? '' })),
+    analytes: (test?.analytes ?? []).filter((a) => a.active !== false).map((a) => ({ id: a.id, key: ++rowKey, name: a.name, loincCode: a.loincCode ?? '', unit: a.unit ?? '', refLow: a.refLow, refHigh: a.refHigh, refText: a.refText ?? '' })),
   });
   error.value = null;
   dialog.value = true;
 }
 const toNumber = (v: number | string | null) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const loincOk = (v: string) => v.trim() === '' || /^[0-9]{1,7}-[0-9]$/.test(v.trim());
-const loincRule = (v: string) => loincOk(v) || t('orders.catalog.loincInvalid');
 const rangeBad = (a: AnalyteForm) => toNumber(a.refLow) !== null && toNumber(a.refHigh) !== null && toNumber(a.refLow)! > toNumber(a.refHigh)!;
 const valid = computed(() => form.name.trim() !== '' && (editing.value || form.code.trim() !== '') && loincOk(form.loincCode) && form.analytes.every((a) => a.name.trim() !== '' && loincOk(a.loincCode) && !rangeBad(a)));
 
@@ -114,7 +115,9 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
     <VBtn v-if="canManage && tab === 'tests'" color="primary" prepend-icon="mdi-plus" data-testid="test-add" @click="openTest(null)">{{ t('orders.catalog.addTest') }}</VBtn>
     <VBtn v-if="canManage && tab === 'labs'" color="primary" prepend-icon="mdi-plus" data-testid="lab-add" @click="openLab(null)">{{ t('orders.catalog.addLab') }}</VBtn>
   </div>
-  <p class="text-body-medium text-medium-emphasis mb-4">{{ t('orders.catalog.intro') }}</p>
+  <p class="text-body-medium text-medium-emphasis mb-1">{{ t('orders.catalog.intro') }}</p>
+  <!-- LOINC asks that its notice is shown where its content is used: the text is the set's own (manifest), not ours. -->
+  <p v-if="loinc?.set" class="text-body-small text-medium-emphasis mb-4" data-testid="loinc-notice">{{ loinc.set.licence }}</p>
   <VAlert v-if="loadError" type="error" variant="tonal" density="compact" class="mb-3" :text="loadError" />
 
   <div class="d-flex flex-wrap align-center ga-3 mb-3">
@@ -195,16 +198,16 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
           <VCol cols="12" sm="3"><VTextField v-model="form.code" :label="t('orders.catalog.code')" :disabled="Boolean(editing)" maxlength="40" data-testid="test-code" /></VCol>
           <VCol cols="12" sm="9"><VTextField v-model="form.name" :label="t('orders.catalog.name')" maxlength="200" data-testid="test-name" /></VCol>
           <VCol cols="12" sm="4"><VSelect v-model="form.category" :items="ORDER_CATEGORIES.map((c) => ({ value: c, title: t(`orders.category.${c}`) }))" :label="t('orders.catalog.category')" /></VCol>
-          <VCol cols="12" sm="4"><VTextField v-model="form.loincCode" :label="t('orders.catalog.loinc')" :rules="[loincRule]" placeholder="58410-2" data-testid="test-loinc" /></VCol>
-          <VCol v-if="editing" cols="12" sm="4"><VSwitch v-model="form.active" :label="t('orders.catalog.active')" color="primary" hide-details /></VCol>
+          <VCol cols="12" sm="8"><ClinicalLoincField v-model="form.loincCode" :label="t('orders.catalog.loinc')" :category="form.category" data-testid="test-loinc" @pick="(h) => { if (!form.name.trim()) form.name = h.display; }" /></VCol>
+          <VCol v-if="editing" cols="12"><VSwitch v-model="form.active" :label="t('orders.catalog.active')" color="primary" hide-details /></VCol>
         </VRow>
 
         <h3 class="text-title-small mt-2 mb-1">{{ t('orders.catalog.measures') }}</h3>
         <p class="text-body-small text-medium-emphasis mb-3">{{ t('orders.catalog.measuresHint') }}</p>
-        <div v-for="(a, n) in form.analytes" :key="a.id ?? n" class="mb-2" :data-testid="`analyte-${n}`">
+        <div v-for="(a, n) in form.analytes" :key="a.key" class="mb-2" :data-testid="`analyte-${n}`">
           <VRow dense align="start">
             <VCol cols="12" sm="3"><VTextField v-model="a.name" :label="t('orders.catalog.measure')" density="compact" maxlength="200" :data-testid="`analyte-name-${n}`" /></VCol>
-            <VCol cols="6" sm="2"><VTextField v-model="a.loincCode" :label="t('orders.catalog.loinc')" :rules="[loincRule]" density="compact" /></VCol>
+            <VCol cols="6" sm="2"><ClinicalLoincField v-model="a.loincCode" :label="t('orders.catalog.loinc')" :category="form.category" density="compact" measure :data-testid="`analyte-loinc-${n}`" @pick="(h) => { if (!a.name.trim()) a.name = h.display; }" /></VCol>
             <VCol cols="6" sm="1"><VTextField v-model="a.unit" :label="t('orders.catalog.unit')" density="compact" maxlength="30" /></VCol>
             <VCol cols="6" sm="2"><VTextField v-model="a.refLow" type="number" step="any" :label="t('orders.catalog.refLow')" density="compact" :error="rangeBad(a)" :data-testid="`analyte-low-${n}`" /></VCol>
             <VCol cols="6" sm="2"><VTextField v-model="a.refHigh" type="number" step="any" :label="t('orders.catalog.refHigh')" density="compact" :error="rangeBad(a)" :error-messages="rangeBad(a) ? t('orders.catalog.rangeUpsideDown') : undefined" :data-testid="`analyte-high-${n}`" /></VCol>
@@ -213,6 +216,7 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
           </VRow>
         </div>
         <VBtn size="small" variant="text" prepend-icon="mdi-plus" data-testid="analyte-add" @click="form.analytes.push(blank())">{{ t('orders.catalog.addMeasure') }}</VBtn>
+        <p v-if="loinc?.set" class="text-body-small text-medium-emphasis mt-4 mb-0" data-testid="loinc-notice-dialog">{{ loinc.set.licence }}</p>
       </VCardText>
       <VCardActions>
         <VSpacer />

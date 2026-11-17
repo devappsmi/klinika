@@ -53,7 +53,7 @@ describe('code sets bundled with UCMS (OD-05, FR-CLN-011)', () => {
   });
   afterAll(() => h.close());
 
-  it('both sets are loaded once, with their counts, and a second load changes nothing', async () => {
+  it('every bundled set is loaded once, with its count, and a second load changes nothing', async () => {
     const mig = migratorClient();
     await mig.connect();
     try {
@@ -63,6 +63,7 @@ describe('code sets bundled with UCMS (OD-05, FR-CLN-011)', () => {
       expect(r.rows.map((x) => [x.key, x.version, x.current])).toEqual([
         ['icd10_cm', '2026-04', true],
         ['icd10_who', '2019', true],
+        ['loinc_lab_orders', '2026-11', true],
       ]);
       for (const x of r.rows) expect(x.n, x.key).toBe(x.code_count);
       expect(r.rows.find((x) => x.key === 'icd10_who')!.n).toBeGreaterThan(12_000);
@@ -71,7 +72,7 @@ describe('code sets bundled with UCMS (OD-05, FR-CLN-011)', () => {
       await mig.end();
     }
     const again = await loadBundledCodeSets(process.env.TEST_MIGRATOR_DATABASE_URL!);
-    expect(again).toEqual({ loaded: [], skipped: ['icd10_who@2019', 'icd10_cm@2026-04'] });
+    expect(again).toEqual({ loaded: [], skipped: ['icd10_who@2019', 'icd10_cm@2026-04', 'loinc_lab_orders@2026-11'] });
   });
 
   it('a released set is never rewritten: different content under the same version aborts', async () => {
@@ -100,7 +101,7 @@ describe('code sets bundled with UCMS (OD-05, FR-CLN-011)', () => {
     const c = appClient();
     await c.connect();
     try {
-      expect((await c.query('select count(*)::int as n from system_code_system')).rows[0].n).toBe(2);
+      expect((await c.query('select count(*)::int as n from system_code_system')).rows[0].n).toBe(3); // ICD-10 WHO, ICD-10-CM, LOINC lab orders
       for (const stmt of [
         `update system_code set display = 'pwned' where code = 'J06.9'`,
         `delete from system_code where code = 'J06.9'`,

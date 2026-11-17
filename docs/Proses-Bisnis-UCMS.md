@@ -319,7 +319,7 @@ Dokter memesan pemeriksaan penunjang dari kunjungan; hasilnya kembali ke kunjung
 
 ```mermaid
 flowchart TD
-    A[Katalog pemeriksaan<br/>Settings: Tests & labs<br/>kode LOINC, satuan, nilai rujukan] --> B
+    A[Katalog pemeriksaan<br/>Settings: Tests & labs<br/>kode LOINC dicari dari daftar bawaan,<br/>satuan, nilai rujukan] --> B
     B[Dokter: Order tests di kunjungan<br/>berjalan atau sudah ditandatangani<br/>satu order per pemeriksaan] --> C{Tujuan}
     C -- internal --> D[Ordered]
     C -- lab rekanan --> D
@@ -333,6 +333,7 @@ flowchart TD
 ```
 
 - **Siapa:** memesan, memulai, mengisi hasil, mengunggah PDF, membatalkan, dan menandai sudah dibaca memakai izin tulis rekam medis (`clinical.write`, dokter dan administrator); melihat memakai `clinical.read`. **Belum ada izin terpisah** untuk pemesan atau pembaca hasil (keputusan terbuka OD-22). Katalog dan lab rekanan diatur oleh pemegang `config.manage`.
+- **Katalog dan kode LOINC:** pemegang `config.manage` mengisi pemeriksaan di *Tests & labs*. Kolom LOINC mencari dari daftar *LOINC Universal Lab Orders* yang dibundel dengan UCMS (sekitar 1.500 pemeriksaan dan panel lab yang umum dipesan, dengan nama resmi LOINC); mengetik "hemoglobin" menampilkan kandidat, memilih satu mengisi kodenya (dan nama pemeriksaan bila masih kosong). Kode boleh tetap diketik sendiri: kode yang tidak ada di daftar diberi peringatan, bukan ditolak. **Kode radiologi tidak diperiksa** (tidak ada di daftar). Pemberitahuan hak cipta LOINC tampil di halaman itu.
 - **Satu order = satu pemeriksaan**, bernomor per klinik (`ORD-000001`). Nama, kode, kategori, dan kode LOINC **disalin** ke order saat dipesan, jadi mengubah katalog kemudian tidak mengubah order yang sudah ada. Pemeriksaan dan lab rekanan dimatikan, tidak dihapus.
 - **Kapan boleh dipesan:** kunjungan berjalan atau sudah ditandatangani (finalized, amended). Kunjungan yang punya order terbuka tidak bisa dibatalkan sebelum ordernya dibatalkan atau dihasilkan; kunjungan yang sudah punya hasil ditandatangani, tidak dibatalkan.
 - **Status:** *Ordered → In progress → Resulted*, atau *Cancelled* dengan alasan (minimal 3 huruf). Setiap langkah mencatat siapa dan kapan. Order yang sudah *Resulted* atau *Cancelled* tidak berubah lagi.
@@ -505,7 +506,7 @@ Proses berikut **belum dibangun**, sehingga harus dilakukan di luar aplikasi ata
 |---|---|
 | Pendaftaran & janji temu | Pengingat janji temu, daftar tunggu, layar antrean publik, booking online mandiri, jadwal per layanan |
 | Klinis | Pengetahuan alergi per golongan obat (pencocokan masih teks), klasifikasi tindakan bawaan, ICD-11, tanda tangan persetujuan di tablet |
-| Order & hasil penunjang | Koreksi hasil yang keliru (hasil terkunci, belum ada versi koreksi), tagihan dari order, peringatan hasil abnormal ke dokter, integrasi otomatis dengan sistem lab, nilai rujukan menurut usia dan jenis kelamin, tabel LOINC bawaan (kode diketik klinik), izin terpisah untuk pemesan dan pembaca hasil, pengingat hasil yang lama belum dibaca |
+| Order & hasil penunjang | Koreksi hasil yang keliru (hasil terkunci, belum ada versi koreksi), tagihan dari order, peringatan hasil abnormal ke dokter, integrasi otomatis dengan sistem lab, nilai rujukan menurut usia dan jenis kelamin, tabel LOINC lengkap dan kode radiologi (hanya daftar order lab yang dibundel; sisanya diketik klinik), izin terpisah untuk pemesan dan pembaca hasil, pengingat hasil yang lama belum dibaca |
 | Farmasi | Penjualan bebas (OTC, ditunda PO), purchase order & master pemasok, transfer antar site, retur pasien, karantina/pemusnahan, rantai dingin, laporan narkotika, kode KFA (SATUSEHAT) |
 | Tagihan & penjamin | Nota kredit, diskon (selain harga pengecualian), plafon & co-pay per plan, surat jaminan / pra-otorisasi, klaim elektronik (BPJS / portal asuransi), pencocokan remitansi, payment gateway |
 | Laporan | Indikator yang bisa diatur sendiri, laporan terjadwal/e-mail, perbandingan periode, laporan SATUSEHAT / BPJS / Dinas Kesehatan |
