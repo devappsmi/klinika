@@ -97,18 +97,23 @@ describe('sample test catalog', () => {
     expect(created).toHaveLength(SAMPLE_TESTS.length);
     expect((await events('partner_lab.created')).filter((e) => e.metadata?.sample === true)).toHaveLength(SAMPLE_PARTNER_LABS.length);
     const loads = await events('diagnostic_catalog.samples_loaded');
-    expect(loads.map((e) => e.newValue)).toEqual(expect.arrayContaining([{ tests: SAMPLE_TESTS.length, labs: 0 }, { tests: 0, labs: SAMPLE_PARTNER_LABS.length }]));
+    expect(loads.map((e) => e.newValue).sort((x, y) => y.tests - x.tests)).toEqual([{ tests: SAMPLE_TESTS.length, labs: 0 }, { tests: 0, labs: SAMPLE_PARTNER_LABS.length }]); // the loads that found nothing to add wrote none
     expect(loads.every((e) => e.actorUserId === a.admin.userId)).toBe(true);
   });
 
-  it('two clicks at the same moment add each test and lab once', async () => {
-    const before = (await sampleTests(b)).length;
-    expect(before).toBe(0);
+  it('a test the clinic wrote itself under another code is not doubled; two clicks at the same moment add each test and lab once', async () => {
+    expect(await sampleTests(b)).toHaveLength(0);
+    // The clinic has its own "Complete blood count" under another code: the sample one is not added beside it.
+    const own = await h.as(b.admin, { method: 'POST', url: '/v1/diagnostic-tests', payload: { code: 'OWN-CBC', name: 'complete BLOOD count', category: 'laboratory' } });
+    expect(own.statusCode, own.body).toBe(201);
+    expect(json(await load(b.admin, { labs: true }, '?dryRun=true')).tests).toEqual({ created: SAMPLE_TESTS.length - 1, existing: 1 });
     const [r1, r2] = await Promise.all([load(b.admin, { labs: true }), load(b.admin, { labs: true })]);
     expect([r1.statusCode, r2.statusCode]).toEqual([200, 200]);
-    expect(json(r1).tests.created + json(r2).tests.created).toBe(SAMPLE_TESTS.length);
+    expect(json(r1).tests.created + json(r2).tests.created).toBe(SAMPLE_TESTS.length - 1);
     expect(json(r1).labs.created + json(r2).labs.created).toBe(SAMPLE_PARTNER_LABS.length);
-    expect(await sampleTests(b)).toHaveLength(SAMPLE_TESTS.length);
+    expect(await sampleTests(b)).toHaveLength(SAMPLE_TESTS.length - 1);
+    expect((await tests(b)).filter((x) => x.code === 'LAB-CBC')).toEqual([]);
+    expect((await tests(b)).filter((x) => x.name.toLowerCase() === 'complete blood count').map((x) => x.code)).toEqual(['OWN-CBC']);
     expect(await sampleLabs(b)).toHaveLength(SAMPLE_PARTNER_LABS.length);
   });
 

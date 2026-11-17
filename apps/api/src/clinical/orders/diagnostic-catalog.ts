@@ -141,18 +141,20 @@ export class DiagnosticCatalogService {
   }
 
   /**
-   * Loads the sample catalog (sample-catalog.ts): the tests of the clinic that are not there yet — compared by code, case ignored,
-   * switched-off ones included, so a test the clinic switched off is not brought back — and, when asked, the invented partner
-   * labs. What exists is left exactly as it is. One transaction; two clicks at the same moment add each test once (the unique
+   * Loads the sample catalog (sample-catalog.ts): the tests of the clinic that are not there yet — compared by code OR by name,
+   * case ignored, switched-off ones included, so a test the clinic switched off is not brought back and one it wrote itself
+   * under another code is not doubled — and, when asked, the invented partner labs. What exists is left exactly as it is. One transaction; two clicks at the same moment add each test once (the unique
    * index decides, the loser skips). With `dryRun` nothing is written and the counts say what would be added.
    */
   async loadSamples(opts: { labs: boolean; dryRun: boolean }) {
     const p = this.ctx.requirePrincipal();
     const tenantId = this.ctx.require().tenantId;
     return this.db.withTenant(async (tx) => {
-      const haveCodes = new Set((await tx.select({ code: diagnosticTest.code }).from(diagnosticTest)).map((x) => x.code.toLowerCase()));
+      const existingTests = await tx.select({ code: diagnosticTest.code, name: diagnosticTest.name }).from(diagnosticTest);
+      const haveCodes = new Set(existingTests.map((x) => x.code.toLowerCase()));
+      const haveNames = new Set(existingTests.map((x) => x.name.toLowerCase()));
       const haveLabs = new Set((await tx.select({ name: partnerLab.name }).from(partnerLab)).map((x) => x.name.toLowerCase()));
-      const wantTests = SAMPLE_TESTS.filter((t) => !haveCodes.has(t.code.toLowerCase()));
+      const wantTests = SAMPLE_TESTS.filter((t) => !haveCodes.has(t.code.toLowerCase()) && !haveNames.has(t.name.toLowerCase()));
       const wantLabs = opts.labs ? SAMPLE_PARTNER_LABS.filter((l) => !haveLabs.has(l.name.toLowerCase())) : [];
       const out = {
         dryRun: opts.dryRun,
@@ -185,7 +187,8 @@ export class DiagnosticCatalogService {
         await this.audit.record(tx, { action: 'partner_lab.created', category: 'change', resourceType: 'partner_lab', resourceId: row.id, newValue: labView(row), metadata: { sample: true } });
         out.labs.created++;
       }
-      await this.audit.record(tx, { action: 'diagnostic_catalog.samples_loaded', category: 'change', resourceType: 'diagnostic_catalog', newValue: { tests: out.tests.created, labs: out.labs.created } });
+      // One event for the click itself, when it added something (a re-run that finds everything there writes nothing).
+      if (out.tests.created || out.labs.created) await this.audit.record(tx, { action: 'diagnostic_catalog.samples_loaded', category: 'change', resourceType: 'diagnostic_catalog', newValue: { tests: out.tests.created, labs: out.labs.created } });
       return out;
     });
   }

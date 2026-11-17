@@ -57,7 +57,7 @@ async function openDialog() {
   }
 }
 const items = computed(() =>
-  catalog.value.map((c) => ({ value: c.id, title: c.name, subtitle: [t(`orders.category.${c.category}`), c.loincCode ? `LOINC ${c.loincCode}` : null].filter(Boolean).join(' · '), category: c.category })),
+  catalog.value.map((c) => ({ value: c.id, title: c.name, subtitle: [c.code, t(`orders.category.${c.category}`), c.loincCode ? `LOINC ${c.loincCode}` : null].filter(Boolean).join(' · '), category: c.category })),
 );
 const canOrder = computed(() => form.testIds.length > 0 && (form.destination === 'internal' || Boolean(form.partnerLabId)));
 watch(() => form.destination, (d) => { if (d === 'internal') form.partnerLabId = null; });

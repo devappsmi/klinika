@@ -80,7 +80,7 @@ async function setTestActive(test: DiagnosticTest, active: boolean) {
 // ---- sample tests ----------------------------------------------------------------------------
 interface SamplePlan { dryRun: boolean; tests: { created: number; existing: number }; labs: { created: number; existing: number } }
 const sampleOpen = ref(false);
-const sampleLabs = ref(true);
+const sampleLabs = ref(false); // invented lab names are opt-in
 const samplePlan = ref<SamplePlan | null>(null);
 const sampleError = ref<string | null>(null);
 const sampleBusy = ref(false);
@@ -281,26 +281,29 @@ const loadError = computed(() => (testsError.value || labsError.value ? describe
     </VCard>
   </VDialog>
 
-  <VDialog v-model="sampleOpen" max-width="520">
+  <VDialog v-model="sampleOpen" max-width="520" :persistent="sampleBusy">
     <VCard data-testid="samples-dialog">
       <VCardTitle>{{ t('orders.catalog.loadSamples') }}</VCardTitle>
       <VCardText>
-        <VAlert v-if="sampleError" type="error" variant="tonal" density="compact" class="mb-3" :text="sampleError" />
+        <VAlert v-if="sampleError" type="error" variant="tonal" density="compact" class="mb-3" :text="sampleError">
+          <template #append><VBtn size="small" variant="text" :loading="sampleLoading" data-testid="samples-retry" @click="planSamples">{{ t('actions.refresh') }}</VBtn></template>
+        </VAlert>
         <p class="text-body-medium mb-3">{{ t('orders.catalog.samplesBody') }}</p>
+        <VAlert type="warning" variant="tonal" density="compact" class="mb-3" :text="t('orders.catalog.samplesWarning')" data-testid="samples-warning" />
         <VProgressLinear v-if="sampleLoading" indeterminate class="mb-3" />
-        <template v-if="samplePlan">
+        <div aria-live="polite"><template v-if="samplePlan">
           <p v-if="sampleNothing" class="text-body-medium font-weight-medium mb-2" data-testid="samples-nothing">{{ t('orders.catalog.samplesNothing') }}</p>
           <template v-else>
             <p class="text-body-medium font-weight-medium mb-1" data-testid="samples-plan">{{ t('orders.catalog.samplesPlanTests', { n: samplePlan.tests.created, existing: samplePlan.tests.existing }) }}</p>
             <p v-if="sampleLabs" class="text-body-medium font-weight-medium mb-1">{{ t('orders.catalog.samplesPlanLabs', { n: samplePlan.labs.created, existing: samplePlan.labs.existing }) }}</p>
           </template>
-        </template>
+        </template></div>
         <VCheckbox v-model="sampleLabs" :label="t('orders.catalog.samplesLabs')" density="compact" hide-details color="primary" data-testid="samples-labs" />
         <p class="text-body-small text-medium-emphasis mt-2">{{ t('orders.catalog.samplesNote') }}</p>
       </VCardText>
       <VCardActions>
         <VSpacer />
-        <VBtn variant="text" @click="sampleOpen = false">{{ t('actions.cancel') }}</VBtn>
+        <VBtn variant="text" :disabled="sampleBusy" @click="sampleOpen = false">{{ t('actions.cancel') }}</VBtn>
         <VBtn color="primary" variant="flat" :disabled="!samplePlan || sampleNothing || sampleLoading" :loading="sampleBusy" data-testid="samples-load" @click="loadSamples">{{ t('orders.catalog.samplesDo') }}</VBtn>
       </VCardActions>
     </VCard>

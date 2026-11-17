@@ -455,7 +455,7 @@ async function main() {
 
   // 8b. Laboratory and radiology tests and partner labs: the catalog test orders are made from. The same route as the
   // "Load sample tests" button of Tests & labs (the list is in the API: sample-catalog.ts); it adds only what is missing and
-  // counts without writing under --dry-run. A server that does not have test orders yet is skipped.
+  // counts without writing under --dry-run. A server that does not have the route yet is skipped.
   log('Tests and partner labs');
   try {
     const r = await admin.post(`/v1/diagnostic-tests/samples${dryRun ? '?dryRun=true' : ''}`, { labs: true });
@@ -463,7 +463,7 @@ async function main() {
     log(`  partner labs: ${dryRun ? 'would create' : 'created'} ${r.labs.created}, already there ${r.labs.existing}`);
   } catch (e) {
     if (e.status !== 404) throw e;
-    log('  skipped: this server has no test orders yet (update it first)');
+    log('  skipped: this server does not have the sample test catalog route yet (update it first)');
   }
 
   // 9. Patients.
