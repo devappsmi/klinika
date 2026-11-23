@@ -1,214 +1,221 @@
-# Teks Website Informasi UCMS (draf 2)
+# Teks Website Informasi UCMS (draf 3)
 
 | | |
 |---|---|
 | **Untuk** | Situs informasi UCMS (Lovable, lihat `Prompt-Lovable-Website-UCMS.md`) |
 | **Pembaca** | Pemilik, manajer, dan dokter klinik rawat jalan; awam teknologi |
-| **Nada** | Profesional, hangat, jelas. Menyapa dengan "Anda". Tanpa istilah teknis di judul; detail teknis di kalimat pendukung |
+| **Nada** | Profesional, hangat, jelas. Tanpa istilah teknis di judul; detail teknis di kalimat pendukung |
+| **Bahasa** | **Inggris = bawaan**, Bahasa Indonesia lewat pilihan bahasa (EN · ID) |
 | **Sumber fakta** | Fitur yang sudah dibangun di `main` (`Proses-Bisnis-UCMS.md`). Tidak ada klaim di luar itu |
-| **Status** | Draf 2 (23 Nov 2026): daftar "yang sedang dipertimbangkan" dan janji waktu balasan dihapus (Firman: situs baru untuk informasi). Prompt L1 Lovable sudah memakai teks ini |
+| **Pratinjau** | https://claude.ai/artifact/MpPtEvYjSBcKo4Zu7qCdAC (privat; bagikan lewat menu Share) |
 
-**Istilah tetap** (dipakai sama di seluruh situs): *klinik*, *lokasi* (bukan cabang/site), *pasien*, *kunjungan*,
-*rekam medis*, *resep*, *penjamin* (asuransi/perusahaan), *tagihan*, *kasir*, *peran*. Nama produk selalu **UCMS**.
+**Riwayat**
+- Draf 2 (23 Nov 2026): daftar "yang sedang dipertimbangkan" dan janji waktu balasan dihapus (Firman: situs baru untuk informasi).
+- Draf 3 (23 Nov 2026, feedback Firman): tombol/link **"Minta demo" dihapus** (header, hero, menu); **pilihan tema**
+  (terang · gelap · sistem); **bahasa bawaan Inggris**; FAQ **BPJS/SATUSEHAT dihapus**.
+
+**Istilah tetap**
+
+| ID | EN |
+|---|---|
+| klinik | clinic |
+| lokasi | site |
+| pasien | patient |
+| kunjungan | visit |
+| rekam medis | medical record |
+| resep | prescription |
+| penjamin | payer |
+| tagihan | bill |
+| tutup kasir | cash closing |
+| peran | role |
+| akses awal | early access |
 
 ---
 
 ## 1. Header
 
-| Elemen | Teks |
-|---|---|
-| Menu | Fitur · Alur kerja · Keamanan · Untuk siapa · FAQ |
-| Tombol | **Minta demo** |
-| Pilihan bahasa | ID · EN |
+| Elemen | EN (bawaan) | ID |
+|---|---|---|
+| Menu | Features · Workflow · Security · Who it's for · FAQ | Fitur · Alur kerja · Keamanan · Untuk siapa · FAQ |
+| Pilihan bahasa | EN · ID | EN · ID |
+| Pilihan tema (ikon + label untuk pembaca layar) | Light · Dark · System | Terang · Gelap · Sistem |
+| Tombol menu (layar kecil) | Menu | Menu |
+
+Tidak ada tombol "Minta demo". Pada layar kecil, pilihan bahasa dan tema ada di dalam menu.
 
 ## 2. Hero
 
-**Label status:** Tahap pengembangan · akses awal
+| Elemen | EN | ID |
+|---|---|---|
+| Label status | In development · early access | Tahap pengembangan · akses awal |
+| Judul | From registration to the cashier, in one app. | Dari pendaftaran sampai kasir, dalam satu aplikasi. |
+| Subjudul | UCMS connects the receptionists, nurses, doctors, pharmacy and cashiers of your outpatient clinic. It runs in the browser, and your clinic's data is kept separate from every other clinic. | UCMS menghubungkan resepsionis, perawat, dokter, farmasi, dan kasir di klinik rawat jalan Anda. Cukup dibuka lewat browser, dan data klinik Anda terpisah dari klinik lain. |
+| Tombol | See features | Lihat fitur |
+| Keterangan gambar | Illustration. The real dashboard screenshot (synthetic data) will follow. | Ilustrasi. Screenshot dasbor asli (data sintetis) menyusul. |
 
-**Judul (rekomendasi):** Dari pendaftaran sampai kasir, dalam satu aplikasi.
+## 3. Masalah
 
-**Subjudul:** UCMS menghubungkan resepsionis, perawat, dokter, farmasi, dan kasir di klinik rawat jalan Anda.
-Cukup dibuka lewat browser, dan data klinik Anda terpisah dari klinik lain.
-
-**Tombol:** **Minta demo** · Lihat fitur
-
-| Opsi | Judul | Nada | Cocok bila |
-|---|---|---|---|
-| A (rekomendasi) | Dari pendaftaran sampai kasir, dalam satu aplikasi. | Lugas, konkret | Pembaca perlu langsung paham cakupannya |
-| B | Klinik lebih tertib, dari meja depan sampai kasir. | Hangat, berorientasi hasil | Ingin menonjolkan manfaat, bukan fitur |
-| C | Satu tempat untuk pasien, rekam medis, obat, dan tagihan. | Deskriptif | Pembaca membandingkan dengan aplikasi lain |
-
-## 3. Masalah yang kami selesaikan
-
-**Judul seksi:** Klinik sibuk, catatannya tersebar
-
-| Judul kartu | Isi |
-|---|---|
-| Data di banyak tempat | Data pasien, rekam medis, resep, dan tagihan tercatat di buku, Excel, dan aplikasi yang berbeda. |
-| Antrean sulit dipantau | Siapa yang menunggu, siapa yang sedang diperiksa, dan siapa yang belum membayar sulit dilihat sekaligus. |
-| Stok dan tagihan tidak cocok | Obat keluar tanpa tercatat, dan tagihan ke penjamin terlambat ditagih. |
+| | EN | ID |
+|---|---|---|
+| Label | The problem | Masalah |
+| Judul | A busy clinic, records everywhere | Klinik sibuk, catatannya tersebar |
+| Kartu 1 | **Data in many places** — Patient details, medical records, prescriptions and bills live in notebooks, spreadsheets and separate apps. | **Data di banyak tempat** — Data pasien, rekam medis, resep, dan tagihan tercatat di buku, Excel, dan aplikasi yang berbeda. |
+| Kartu 2 | **A queue that is hard to follow** — Who is waiting, who is with the doctor and who still has to pay is hard to see at a glance. | **Antrean sulit dipantau** — Siapa yang menunggu, siapa yang sedang diperiksa, dan siapa yang belum membayar sulit dilihat sekaligus. |
+| Kartu 3 | **Stock and bills that don't match** — Medicines leave the shelf unrecorded, and bills to payers go out late. | **Stok dan tagihan tidak cocok** — Obat keluar tanpa tercatat, dan tagihan ke penjamin terlambat ditagih. |
 
 ## 4. Alur kerja
 
-**Judul seksi:** Satu kunjungan, satu alur
-**Pengantar:** Setiap langkah tercatat dan langsung terlihat oleh petugas berikutnya.
-
-| # | Langkah | Isi |
+| | EN | ID |
 |---|---|---|
-| 1 | Pendaftaran | Cari atau daftarkan pasien. UCMS memeriksa data ganda, lalu memberi nomor antrean. |
-| 2 | Triase | Perawat mencatat keluhan dan tanda vital. |
-| 3 | Pemeriksaan | Dokter meninjau alergi, lalu menulis catatan, diagnosis ICD-10, dan rencana. |
-| 4 | Resep & penunjang | Resep elektronik dan order lab atau radiologi. Hasilnya kembali ke kunjungan yang sama. |
-| 5 | Farmasi | Obat diserahkan dari batch yang paling dekat kedaluwarsa. Stok berkurang otomatis. |
-| 6 | Kasir | Tagihan dipecah antara pasien dan penjamin, dibayar, dan dicetak kuitansinya. |
-| 7 | Laporan | Ringkasan harian dan laporan per periode untuk pemilik klinik. |
+| Label | Workflow | Alur kerja |
+| Judul | One visit, one flow | Satu kunjungan, satu alur |
+| Pengantar | Every step is recorded and visible to the next person straight away. | Setiap langkah tercatat dan langsung terlihat oleh petugas berikutnya. |
+| 1 | **Registration** — Find or register the patient. UCMS checks for duplicates, then issues a queue number. | **Pendaftaran** — Cari atau daftarkan pasien. UCMS memeriksa data ganda, lalu memberi nomor antrean. |
+| 2 | **Triage** — The nurse records the complaint and vital signs. | **Triase** — Perawat mencatat keluhan dan tanda vital. |
+| 3 | **Consultation** — The doctor reviews allergies, then writes notes, ICD-10 diagnoses and the plan. | **Pemeriksaan** — Dokter meninjau alergi, lalu menulis catatan, diagnosis ICD-10, dan rencana. |
+| 4 | **Prescriptions & tests** — Electronic prescriptions and lab or radiology orders. Results come back to the same visit. | **Resep & penunjang** — Resep elektronik dan order lab atau radiologi. Hasilnya kembali ke kunjungan yang sama. |
+| 5 | **Pharmacy** — Medicines are dispensed from the batch that expires first. Stock goes down automatically. | **Farmasi** — Obat diserahkan dari batch yang paling dekat kedaluwarsa. Stok berkurang otomatis. |
+| 6 | **Cashier** — The bill is split between patient and payer, paid, and a receipt is printed. | **Kasir** — Tagihan dipecah antara pasien dan penjamin, dibayar, dan dicetak kuitansinya. |
+| 7 | **Reports** — Daily summaries and period reports for the clinic owner. | **Laporan** — Ringkasan harian dan laporan per periode untuk pemilik klinik. |
 
 ## 5. Fitur
 
-**Judul seksi:** Semua yang dibutuhkan klinik rawat jalan
-**Pengantar:** Setiap fitur di bawah sudah tersedia di UCMS versi pengembangan.
-
-| Fitur | Isi (maks. ±150 karakter) |
-|---|---|
-| Pasien | Pendaftaran dengan pemeriksaan data ganda, nomor rekam medis otomatis, catatan alergi, persetujuan pasien, dan data penjamin. |
-| Janji temu | Jadwal dokter dengan slot atau kuota. Konfirmasi, jadwal ulang, pencatatan tidak hadir, dan check-in. |
-| Antrean | Nomor antrean harian per lokasi. Panggil pasien dan pantau statusnya sampai selesai. |
-| Rekam medis | Tanda vital, catatan, diagnosis ICD-10, dan tindakan. Tersimpan otomatis dan ditandatangani dokter. |
-| Pemeriksaan alergi | Layar pemeriksaan terbuka setelah dokter meninjau alergi pasien. Resep dan penyerahan obat juga memeriksanya. |
-| Resep elektronik | Dari katalog obat atau teks bebas, dicetak dengan kop klinik. Obat yang terlewat bisa ditambahkan dengan alasan. |
-| Lab & radiologi | Order pemeriksaan dengan kode LOINC, hasil dengan tanda rendah/tinggi otomatis, dan laporan PDF dari lab luar. |
-| Farmasi & stok | Penerimaan barang per batch, kartu stok, stock opname, serta peringatan stok minimum dan kedaluwarsa. |
-| Kasir | Tagihan dari kunjungan, pembayaran sebagian atau lunas, refund dengan persetujuan, dan tutup kasir harian. |
-| Penjamin & klaim | Daftar harga dan kontrak tiap penjamin. Tagihan dipecah otomatis, klaim tercatat, dan umur piutang terpantau. |
-| Dasbor & laporan | Ringkasan harian sesuai peran. Laporan pendapatan, piutang, pajak, kunjungan, diagnosis, dan stok; ekspor Excel, CSV, PDF. |
-| Pengaturan klinik | Panduan penyiapan, beberapa lokasi, pengguna dan peran, tarif, template cetak, dan impor data dari Excel. |
+| | EN | ID |
+|---|---|---|
+| Label | Features | Fitur |
+| Judul | Everything an outpatient clinic needs | Semua yang dibutuhkan klinik rawat jalan |
+| Pengantar | Every feature below is already available in the development version of UCMS. | Setiap fitur di bawah sudah tersedia di UCMS versi pengembangan. |
+| 1 | **Patients** — Registration with duplicate checks, automatic medical record numbers, allergies, patient consent and payer details. | **Pasien** — Pendaftaran dengan pemeriksaan data ganda, nomor rekam medis otomatis, catatan alergi, persetujuan pasien, dan data penjamin. |
+| 2 | **Appointments** — Doctor schedules with timed slots or quotas. Confirmation, rescheduling, no-show tracking and check-in. | **Janji temu** — Jadwal dokter dengan slot atau kuota. Konfirmasi, jadwal ulang, pencatatan tidak hadir, dan check-in. |
+| 3 | **Queue** — Daily queue numbers per site. Call patients and follow their status until they are done. | **Antrean** — Nomor antrean harian per lokasi. Panggil pasien dan pantau statusnya sampai selesai. |
+| 4 (besar) | **Medical records** — Vital signs, notes, ICD-10 diagnoses and procedures. Saved automatically and signed by the doctor. | **Rekam medis** — Tanda vital, catatan, diagnosis ICD-10, dan tindakan. Tersimpan otomatis dan ditandatangani dokter. |
+| 5 | **Allergy check** — The consultation screen opens only after the doctor has reviewed the patient's allergies. Prescribing and dispensing check them too. | **Pemeriksaan alergi** — Layar pemeriksaan terbuka setelah dokter meninjau alergi pasien. Resep dan penyerahan obat juga memeriksanya. |
+| 6 | **Electronic prescriptions** — From the medication catalog or free text, printed on the clinic letterhead. A missed medicine can be added later with a reason. | **Resep elektronik** — Dari katalog obat atau teks bebas, dicetak dengan kop klinik. Obat yang terlewat bisa ditambahkan dengan alasan. |
+| 7 | **Lab & radiology** — Test orders with LOINC codes, results flagged low or high automatically, and PDF reports from outside labs. | **Lab & radiologi** — Order pemeriksaan dengan kode LOINC, hasil dengan tanda rendah/tinggi otomatis, dan laporan PDF dari lab luar. |
+| 8 | **Pharmacy & stock** — Goods received by batch, stock card, stock counts, and alerts for low stock and expiry. | **Farmasi & stok** — Penerimaan barang per batch, kartu stok, stock opname, serta peringatan stok minimum dan kedaluwarsa. |
+| 9 (besar) | **Cashier** — Bills from the visit, partial or full payment, refunds with approval, and daily cash closing. | **Kasir** — Tagihan dari kunjungan, pembayaran sebagian atau lunas, refund dengan persetujuan, dan tutup kasir harian. |
+| 10 | **Payers & claims** — Each payer's own price list and contracts. Bills split automatically, claims recorded and receivables aged. | **Penjamin & klaim** — Daftar harga dan kontrak tiap penjamin. Tagihan dipecah otomatis, klaim tercatat, dan umur piutang terpantau. |
+| 11 (besar) | **Dashboard & reports** — A daily summary for each role. Revenue, receivables, tax, visits, diagnoses and stock reports; export to Excel, CSV or PDF. | **Dasbor & laporan** — Ringkasan harian sesuai peran. Laporan pendapatan, piutang, pajak, kunjungan, diagnosis, dan stok; ekspor Excel, CSV, PDF. |
+| 12 | **Clinic settings** — Setup wizard, multiple sites, users and roles, prices, print templates, and data import from Excel. | **Pengaturan klinik** — Panduan penyiapan, beberapa lokasi, pengguna dan peran, tarif, template cetak, dan impor data dari Excel. |
 
 ## 6. Untuk siapa
 
-**Judul seksi:** Setiap peran mendapat layar yang dibutuhkannya
-
-| Peran | Isi |
-|---|---|
-| Pemilik & manajer | Melihat ringkasan dan laporan klinik, tanpa membuka isi rekam medis pasien. |
-| Administrator klinik | Menyiapkan klinik, pengguna, tarif, dan pengaturan. |
-| Dokter | Memeriksa, mendiagnosis, meresepkan, dan menandatangani rekam medis. |
-| Perawat | Mencatat triase dan tanda vital. |
-| Resepsionis | Mendaftarkan pasien, mengatur janji temu, dan mengelola antrean. |
-| Farmasi | Menyerahkan obat dan mengelola stok. |
-| Kasir | Membuat tagihan, menerima pembayaran, dan menutup kasir. |
-
-**Catatan di bawah kartu:** Setiap pengguna hanya melihat menu sesuai perannya. Peran bisa diubah dan dibatasi per lokasi.
+| | EN | ID |
+|---|---|---|
+| Label | Who it's for | Untuk siapa |
+| Judul | Every role gets the screens it needs | Setiap peran mendapat layar yang dibutuhkannya |
+| 1 | **Owners & managers** — See clinic summaries and reports without opening patients' medical records. | **Pemilik & manajer** — Melihat ringkasan dan laporan klinik, tanpa membuka isi rekam medis pasien. |
+| 2 | **Clinic administrator** — Sets up the clinic, users, prices and settings. | **Administrator klinik** — Menyiapkan klinik, pengguna, tarif, dan pengaturan. |
+| 3 | **Doctors** — Examine, diagnose, prescribe and sign medical records. | **Dokter** — Memeriksa, mendiagnosis, meresepkan, dan menandatangani rekam medis. |
+| 4 | **Nurses** — Record triage and vital signs. | **Perawat** — Mencatat triase dan tanda vital. |
+| 5 | **Receptionists** — Register patients, manage appointments and run the queue. | **Resepsionis** — Mendaftarkan pasien, mengatur janji temu, dan mengelola antrean. |
+| 6 | **Pharmacy** — Dispense medicines and manage stock. | **Farmasi** — Menyerahkan obat dan mengelola stok. |
+| 7 | **Cashiers** — Create bills, take payments and close the cash register. | **Kasir** — Membuat tagihan, menerima pembayaran, dan menutup kasir. |
+| Catatan | Each user only sees the menus of their role. Roles can be changed and limited to a site. | Setiap pengguna hanya melihat menu sesuai perannya. Peran bisa diubah dan dibatasi per lokasi. |
 
 ## 7. Keamanan & privasi
 
-**Judul seksi:** Data pasien Anda, terjaga
-**Pengantar:** Keamanan tidak hanya diatur di aplikasi, tetapi juga dijaga langsung oleh database.
+| | EN | ID |
+|---|---|---|
+| Label | Security & privacy | Keamanan & privasi |
+| Judul | Your patients' data, protected | Data pasien Anda, terjaga |
+| Pengantar | Security is not only handled in the app: the database enforces it as well. | Keamanan tidak hanya diatur di aplikasi, tetapi juga dijaga langsung oleh database. |
+| 1 | **Separate from other clinics** — All data belongs to its clinic. The database itself keeps clinics apart (Row Level Security). | **Terpisah dari klinik lain** — Setiap data terikat ke kliniknya. Pemisahan ini dijaga oleh database (Row Level Security). |
+| 2 | **Every change recorded** — The audit trail records who changed what and when, including who opened a medical record. | **Setiap perubahan tercatat** — Jejak audit mencatat siapa mengubah apa dan kapan, termasuk siapa yang membuka rekam medis. |
+| 3 | **No silent changes to records** — Signed medical records, bills and payments cannot be deleted. Fixes are recorded as corrections. | **Rekam medis tidak bisa diubah diam-diam** — Rekam medis, tagihan, dan pembayaran yang sudah final tidak bisa dihapus. Perbaikan tercatat sebagai koreksi. |
+| 4 | **Access by role** — Permissions per role and per site, session time limits, and two-step verification with an authenticator app. | **Akses sesuai peran** — Izin per peran dan per lokasi, batas waktu sesi, dan verifikasi dua langkah dengan aplikasi authenticator. |
+| 5 | **Controlled emergency access** — Emergency access needs a written reason, lasts at most 4 hours, and notifies the administrators at once. | **Akses darurat terkendali** — Akses darurat wajib disertai alasan, berlaku paling lama 4 jam, dan langsung diberitahukan ke administrator. |
+| 6 | **Exact money figures** — Amounts are calculated without decimal rounding errors, and invoice numbers run in sequence with no gaps. | **Angka uang yang tepat** — Nilai uang dihitung tanpa pembulatan desimal, dan nomor invoice berurutan tanpa celah. |
+| Catatan | UCMS is still in development and is not yet used with real patient data. | UCMS masih dalam tahap pengembangan dan belum dipakai untuk data pasien sungguhan. |
 
-| Judul | Isi |
-|---|---|
-| Terpisah dari klinik lain | Setiap data terikat ke kliniknya. Pemisahan ini dijaga oleh database (Row Level Security). |
-| Setiap perubahan tercatat | Jejak audit mencatat siapa mengubah apa dan kapan, termasuk siapa yang membuka rekam medis. |
-| Rekam medis tidak bisa diubah diam-diam | Rekam medis, tagihan, dan pembayaran yang sudah final tidak bisa dihapus. Perbaikan tercatat sebagai koreksi. |
-| Akses sesuai peran | Izin per peran dan per lokasi, batas waktu sesi, dan verifikasi dua langkah dengan aplikasi authenticator. |
-| Akses darurat terkendali | Akses darurat wajib disertai alasan, berlaku paling lama 4 jam, dan langsung diberitahukan ke administrator. |
-| Angka uang yang tepat | Nilai uang dihitung tanpa pembulatan desimal, dan nomor invoice berurutan tanpa celah. |
+## 8. Standar
 
-**Catatan kecil:** UCMS masih dalam tahap pengembangan dan belum dipakai untuk data pasien sungguhan.
+| | EN | ID |
+|---|---|---|
+| Label | Standards | Standar |
+| Judul | Ready for your clinic's rules | Siap untuk aturan klinik Anda |
+| 1 | **ICD-10 included** — ICD-10 (WHO) and ICD-10-CM diagnosis codes are included. Clinics can also use their own codes. | **ICD-10 tersedia** — Kode diagnosis ICD-10 WHO dan ICD-10-CM sudah termasuk. Klinik juga bisa memakai kodenya sendiri. |
+| 2 | **LOINC lab codes** — The lab test catalog uses LOINC codes. | **Kode lab LOINC** — Katalog pemeriksaan lab memakai kode LOINC. |
+| 3 | **Fits your country** — Currency, time zone, date format, patient ID types and required fields can all be configured. | **Sesuai negara Anda** — Mata uang, zona waktu, format tanggal, jenis identitas pasien, dan isian wajib bisa diatur. |
+| 4 | **Two ways to run it** — In the cloud alongside other clinics, with data kept separate, or on a dedicated server for one clinic. | **Dua cara pakai** — Di cloud bersama klinik lain dengan data terpisah, atau di server khusus untuk satu klinik. |
 
-## 8. Standar & fleksibilitas
-
-**Judul seksi:** Siap untuk aturan klinik Anda
-
-| Judul | Isi |
-|---|---|
-| ICD-10 tersedia | Kode diagnosis ICD-10 WHO dan ICD-10-CM sudah termasuk. Klinik juga bisa memakai kodenya sendiri. |
-| Kode lab LOINC | Katalog pemeriksaan lab memakai kode LOINC. |
-| Sesuai negara Anda | Mata uang, zona waktu, format tanggal, jenis identitas pasien, dan isian wajib bisa diatur. |
-| Dua cara pakai | Di cloud bersama klinik lain dengan data terpisah, atau di server khusus untuk satu klinik. |
+Label kecil contoh di kartu (pratinjau): `J06.9`, `718-7`, `IDR · UTC+7`, `Cloud · Server`.
 
 ## 9. FAQ
 
-| Pertanyaan | Jawaban |
+| EN | ID |
 |---|---|
-| Apa itu UCMS? | Aplikasi web untuk mengelola klinik rawat jalan: pendaftaran, antrean, rekam medis, resep, farmasi, kasir, dan laporan. Dikembangkan oleh Syntechmi. |
-| Apakah perlu memasang aplikasi? | Tidak. UCMS dibuka lewat browser di komputer atau tablet. Klinik yang membutuhkan juga bisa memakai server khusus. |
-| Apakah data klinik saya terpisah dari klinik lain? | Ya. Setiap data terikat ke kliniknya, dan pemisahan itu dijaga oleh database, bukan hanya oleh aplikasi. |
-| Bisakah dipakai klinik dengan beberapa lokasi? | Bisa. Satu klinik dapat memiliki beberapa lokasi, masing-masing dengan zona waktunya. Pengguna bisa dibatasi ke lokasi tertentu. |
-| Apakah sudah terhubung dengan BPJS atau SATUSEHAT? | Belum. Saat ini UCMS belum terhubung dengan sistem pemerintah atau penjamin mana pun. |
-| Bisakah data lama dipindahkan? | Bisa. Data pasien, layanan, tarif, obat, dan penjamin diimpor dari template Excel atau CSV. File diperiksa dulu, dan bila ada baris yang salah, tidak ada yang diimpor sampai diperbaiki. |
-| Berapa biayanya? | Model harga sedang difinalkan. Hubungi kami untuk informasi akses awal. |
-| Kapan UCMS bisa dipakai? | UCMS sedang dalam tahap pengembangan. Tinggalkan kontak Anda, dan kami akan menghubungi untuk demo dan akses awal. |
+| **What is UCMS?** — A web application for running an outpatient clinic: registration, queue, medical records, prescriptions, pharmacy, cashier and reports. Developed by Syntechmi. | **Apa itu UCMS?** — Aplikasi web untuk mengelola klinik rawat jalan: pendaftaran, antrean, rekam medis, resep, farmasi, kasir, dan laporan. Dikembangkan oleh Syntechmi. |
+| **Do I need to install anything?** — No. UCMS runs in the browser on a computer or tablet. Clinics that need it can also use a dedicated server. | **Apakah perlu memasang aplikasi?** — Tidak. UCMS dibuka lewat browser di komputer atau tablet. Klinik yang membutuhkan juga bisa memakai server khusus. |
+| **Is my clinic's data separate from other clinics?** — Yes. All data belongs to its clinic, and the database itself keeps clinics apart, not just the application. | **Apakah data klinik saya terpisah dari klinik lain?** — Ya. Setiap data terikat ke kliniknya, dan pemisahan itu dijaga oleh database, bukan hanya oleh aplikasi. |
+| **Can a clinic with several sites use it?** — Yes. One clinic can have several sites, each with its own time zone. Users can be limited to particular sites. | **Bisakah dipakai klinik dengan beberapa lokasi?** — Bisa. Satu klinik dapat memiliki beberapa lokasi, masing-masing dengan zona waktunya. Pengguna bisa dibatasi ke lokasi tertentu. |
+| **Can we bring our existing data?** — Yes. Patients, services, prices, medicines and payers are imported from Excel or CSV templates. Files are checked first, and if any row is wrong, nothing is imported until it is fixed. | **Bisakah data lama dipindahkan?** — Bisa. Data pasien, layanan, tarif, obat, dan penjamin diimpor dari template Excel atau CSV. File diperiksa dulu, dan bila ada baris yang salah, tidak ada yang diimpor sampai diperbaiki. |
+| **How much does it cost?** — Pricing is being finalised. Contact us for early-access information. | **Berapa biayanya?** — Model harga sedang difinalkan. Hubungi kami untuk informasi akses awal. |
+| **When can we start using UCMS?** — UCMS is in development. Leave your details and we will contact you about a demo and early access. | **Kapan UCMS bisa dipakai?** — UCMS sedang dalam tahap pengembangan. Tinggalkan kontak Anda, dan kami akan menghubungi untuk demo dan akses awal. |
 
 ## 10. Formulir kontak
 
-**Judul:** Ingin melihat UCMS?
-**Pengantar:** Tinggalkan kontak Anda. Tim kami akan menghubungi Anda untuk menjadwalkan demo.
+| | EN | ID |
+|---|---|---|
+| Label | Contact | Kontak |
+| Judul | Want to see UCMS? | Ingin melihat UCMS? |
+| Pengantar | Leave your details and our team will contact you to arrange a demo. | Tinggalkan kontak Anda. Tim kami akan menghubungi Anda untuk menjadwalkan demo. |
+| E-mail | Or e-mail [CONTACT_EMAIL] | Atau kirim e-mail ke [CONTACT_EMAIL] |
 
-| Field | Label | Placeholder | Pesan bila salah |
-|---|---|---|---|
-| Nama | Nama Anda | contoh: dr. Rina | Isi nama Anda. |
-| Klinik | Nama klinik | contoh: Klinik Sehat Bersama | Isi nama klinik. |
-| Kota | Kota *(opsional)* | contoh: Bandung | — |
-| E-mail | E-mail | nama@klinik.com | Periksa lagi alamat e-mail Anda, misalnya nama@klinik.com. |
-| WhatsApp | Nomor WhatsApp *(opsional)* | contoh: 0812 3456 7890 | Nomor hanya boleh berisi angka, spasi, atau tanda +. |
-| Lokasi | Jumlah lokasi klinik | Pilih | Pilih jumlah lokasi. |
-| Pesan | Pesan *(opsional)* | Ceritakan kebutuhan klinik Anda | Pesan maksimal 1.000 karakter. |
-| Persetujuan | Saya setuju data ini dipakai Syntechmi untuk menghubungi saya tentang UCMS. | — | Centang persetujuan agar kami bisa menghubungi Anda. |
+| Field | EN: label · contoh · pesan salah | ID: label · contoh · pesan salah |
+|---|---|---|
+| Nama | Your name · e.g. Dr. Jane Lee · Enter your name. | Nama Anda · contoh: dr. Rina · Isi nama Anda. |
+| Klinik | Clinic name · e.g. Riverside Family Clinic · Enter the clinic name. | Nama klinik · contoh: Klinik Sehat Bersama · Isi nama klinik. |
+| Kota | City (optional) · e.g. Jakarta | Kota (opsional) · contoh: Bandung |
+| E-mail | E-mail · name@clinic.com · Check your e-mail address, for example name@clinic.com. | E-mail · nama@klinik.com · Periksa lagi alamat e-mail Anda, misalnya nama@klinik.com. |
+| WhatsApp | WhatsApp number (optional) · e.g. +62 812 3456 7890 · Use digits, spaces or + only. | Nomor WhatsApp (opsional) · contoh: 0812 3456 7890 · Nomor hanya boleh berisi angka, spasi, atau tanda +. |
+| Lokasi | Number of clinic sites · Choose: 1 site / 2–5 sites / More than 5 · Choose the number of sites. | Jumlah lokasi klinik · Pilih: 1 lokasi / 2–5 lokasi / Lebih dari 5 · Pilih jumlah lokasi. |
+| Pesan | Message (optional) · Tell us what your clinic needs · Up to 1,000 characters. | Pesan (opsional) · Ceritakan kebutuhan klinik Anda · Pesan maksimal 1.000 karakter. |
+| Persetujuan | I agree that Syntechmi may use these details to contact me about UCMS. · Tick the box so we can contact you. | Saya setuju data ini dipakai Syntechmi untuk menghubungi saya tentang UCMS. · Centang persetujuan agar kami bisa menghubungi Anda. |
 
-Pilihan *Jumlah lokasi*: 1 lokasi · 2–5 lokasi · Lebih dari 5
-
-| Keadaan | Teks |
-|---|---|
-| Tombol | **Kirim permintaan demo** |
-| Sedang mengirim | Mengirim… |
-| Berhasil | **Terima kasih, permintaan Anda sudah kami terima.** |
-| Gagal | **Permintaan belum terkirim.** Koneksi terputus atau server sedang sibuk. Coba lagi beberapa saat lagi, atau kirim e-mail ke [CONTACT_EMAIL]. |
-| Terlalu sering | Anda sudah mengirim beberapa permintaan. Tunggu beberapa menit sebelum mencoba lagi. |
-| Catatan privasi di bawah tombol | Data Anda hanya dipakai untuk menghubungi Anda tentang UCMS. Baca [Kebijakan Privasi](/privasi). |
+| Keadaan | EN | ID |
+|---|---|---|
+| Tombol | Send demo request | Kirim permintaan demo |
+| Sedang mengirim | Sending… | Mengirim… |
+| Berhasil | Thank you, we have received your request. | Terima kasih, permintaan Anda sudah kami terima. |
+| Gagal | Your request was not sent. The connection dropped or the server is busy. Try again in a moment, or e-mail [CONTACT_EMAIL]. | Permintaan belum terkirim. Koneksi terputus atau server sedang sibuk. Coba lagi beberapa saat lagi, atau kirim e-mail ke [CONTACT_EMAIL]. |
+| Terlalu sering | You have sent several requests. Wait a few minutes before trying again. | Anda sudah mengirim beberapa permintaan. Tunggu beberapa menit sebelum mencoba lagi. |
+| Catatan privasi | Your details are only used to contact you about UCMS. Read the Privacy Policy. | Data Anda hanya dipakai untuk menghubungi Anda tentang UCMS. Baca Kebijakan Privasi. |
 
 ## 11. Footer
 
-- UCMS — sistem manajemen klinik rawat jalan dari PT Syntech Mitra Integrasi (Syntechmi).
-- [OFFICE_ADDRESS] · [CONTACT_EMAIL]
-- Tautan: Kebijakan Privasi · Syarat Penggunaan · Hubungi kami
-- © 2026 PT Syntech Mitra Integrasi
-- ICD-10 © World Health Organization. LOINC® adalah merek dagang terdaftar milik Regenstrief Institute, Inc.
+| EN | ID |
+|---|---|
+| UCMS — outpatient clinic management system by PT Syntech Mitra Integrasi (Syntechmi). | UCMS — sistem manajemen klinik rawat jalan dari PT Syntech Mitra Integrasi (Syntechmi). |
+| [OFFICE_ADDRESS] · [CONTACT_EMAIL] | [OFFICE_ADDRESS] · [CONTACT_EMAIL] |
+| Privacy Policy · Terms of Use · Contact us | Kebijakan Privasi · Syarat Penggunaan · Hubungi kami |
+| © 2026 PT Syntech Mitra Integrasi | © 2026 PT Syntech Mitra Integrasi |
+| ICD-10 © World Health Organization. LOINC® is a registered trademark of Regenstrief Institute, Inc. | ICD-10 © World Health Organization. LOINC® adalah merek dagang terdaftar milik Regenstrief Institute, Inc. |
 
 ## 12. Halaman 404
 
-**Judul:** Halaman tidak ditemukan
-**Isi:** Alamat yang Anda buka tidak ada atau sudah dipindahkan.
-**Tombol:** Kembali ke beranda
+| EN | ID |
+|---|---|
+| **Page not found** — The page you opened does not exist or has moved. · Button: Back to home | **Halaman tidak ditemukan** — Alamat yang Anda buka tidak ada atau sudah dipindahkan. · Tombol: Kembali ke beranda |
 
 ## 13. SEO
 
-| Elemen | Teks | Panjang |
+| Elemen | EN (bawaan) | ID |
 |---|---|---|
-| Judul halaman | UCMS — Aplikasi Manajemen Klinik Rawat Jalan | 45 karakter |
-| Deskripsi meta | Pendaftaran, antrean, rekam medis, resep, farmasi, kasir, dan laporan klinik rawat jalan dalam satu aplikasi web. Data tiap klinik terpisah. | 147 karakter |
-| Judul Open Graph | UCMS — dari pendaftaran sampai kasir, dalam satu aplikasi | — |
+| Judul halaman | UCMS — Outpatient Clinic Management Software | UCMS — Aplikasi Manajemen Klinik Rawat Jalan |
+| Deskripsi meta | Registration, queue, medical records, prescriptions, pharmacy, cashier and reports for outpatient clinics in one web app. Each clinic's data is kept separate. | Pendaftaran, antrean, rekam medis, resep, farmasi, kasir, dan laporan klinik rawat jalan dalam satu aplikasi web. Data tiap klinik terpisah. |
+| Judul Open Graph | UCMS — from registration to the cashier, in one app | UCMS — dari pendaftaran sampai kasir, dalam satu aplikasi |
 
 ---
 
 ## Alasan pilihan teks
 
 - **Judul hero menyebut cakupan, bukan slogan.** Pemilik klinik langsung tahu UCMS mencakup seluruh alur, dan
-  "dalam satu aplikasi" menjawab masalah utama: catatan yang tersebar.
-- **Istilah teknis hanya di kalimat pendukung.** "Row Level Security" muncul sekali dalam kurung sebagai bukti untuk
-  pembaca teknis, sedangkan pembaca awam cukup membaca "dijaga oleh database".
+  "in one app / dalam satu aplikasi" menjawab masalah utama: catatan yang tersebar.
+- **Istilah teknis hanya di kalimat pendukung.** "Row Level Security" muncul sekali dalam kurung.
 - **Setiap kalimat bisa dibuktikan dengan fitur yang sudah ada.** Tidak ada "terbaik", "100% aman", testimoni,
-  angka pengguna, atau sertifikasi. Hal yang belum ada disebut terang-terangan (BPJS/SATUSEHAT, harga).
-- **"Pemeriksaan alergi", bukan "gerbang alergi".** Kata *gerbang* adalah istilah internal tim; pembaca klinik lebih
-  cepat menangkap "layar pemeriksaan terbuka setelah dokter meninjau alergi".
-- **Tombol memakai kata kerja dan hasilnya:** "Minta demo", "Kirim permintaan demo", bukan "Kirim" atau "Submit".
+  angka pengguna, sertifikasi, rencana fitur, atau janji waktu balasan. Harga disebut "sedang difinalkan".
+- **"Allergy check / Pemeriksaan alergi", bukan "gerbang alergi"** (istilah internal tim).
+- **Tombol memakai kata kerja dan hasilnya** ("See features", "Send demo request").
 - **Pesan kesalahan formulir** menyebut apa yang salah dan cara memperbaikinya, tanpa menyalahkan pengunjung.
-
-## Catatan untuk versi bahasa Inggris
-
-- Terjemahkan dari teks ini setelah disetujui, bukan dari Prompt L1 lama.
-- Padanan istilah tetap: *lokasi* → site · *penjamin* → payer · *rekam medis* → medical record ·
-  *kunjungan* → visit · *tutup kasir* → cash closing · *akses awal* → early access.
-- Hero (EN): **From registration to the cashier, in one app.** Tombol: **Request a demo** · See features.
-- Teks Inggris biasanya 10–20% lebih pendek, tetapi label tombol dan kartu fitur tetap perlu dicek di layar 360 px.
-- Contoh di placeholder (dr. Rina, Bandung, nomor 0812…) khas Indonesia; versi Inggris memakai contoh netral
-  (Dr. Jane Lee, clinic@example.com, +62 812 3456 7890).
+- **Bahasa Inggris** ditulis ulang agar terbaca alami, bukan terjemahan kata per kata; teks Indonesia tetap sama dengan draf 2.
