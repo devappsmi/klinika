@@ -1,4 +1,4 @@
-# Teks Website Informasi UCMS (draf 1)
+# Teks Website Informasi UCMS (draf 2)
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | **Pembaca** | Pemilik, manajer, dan dokter klinik rawat jalan; awam teknologi |
 | **Nada** | Profesional, hangat, jelas. Menyapa dengan "Anda". Tanpa istilah teknis di judul; detail teknis di kalimat pendukung |
 | **Sumber fakta** | Fitur yang sudah dibangun di `main` (`Proses-Bisnis-UCMS.md`). Tidak ada klaim di luar itu |
-| **Status** | Draf untuk disetujui Firman. Setelah disetujui, Prompt L1 Lovable diperbarui dengan teks ini |
+| **Status** | Draf 2 (23 Nov 2026): daftar "yang sedang dipertimbangkan" dan janji waktu balasan dihapus (Firman: situs baru untuk informasi). Prompt L1 Lovable sudah memakai teks ini |
 
 **Istilah tetap** (dipakai sama di seluruh situs): *klinik*, *lokasi* (bukan cabang/site), *pasien*, *kunjungan*,
 *rekam medis*, *resep*, *penjamin* (asuransi/perusahaan), *tagihan*, *kasir*, *peran*. Nama produk selalu **UCMS**.
@@ -126,17 +126,7 @@ Cukup dibuka lewat browser, dan data klinik Anda terpisah dari klinik lain.
 | Sesuai negara Anda | Mata uang, zona waktu, format tanggal, jenis identitas pasien, dan isian wajib bisa diatur. |
 | Dua cara pakai | Di cloud bersama klinik lain dengan data terpisah, atau di server khusus untuk satu klinik. |
 
-## 9. Belum tersedia
-
-**Judul seksi:** Yang sedang kami pertimbangkan
-**Pengantar:** Fitur berikut belum ada di UCMS. Urutan dan waktunya belum ditetapkan.
-
-Pengingat janji temu · Layar antrean untuk ruang tunggu · Booking online oleh pasien · Integrasi SATUSEHAT · Integrasi BPJS · Penjualan obat bebas
-
-> **Perlu keputusan Firman:** pilih item yang boleh ditampilkan. Menampilkannya di situs publik dibaca orang sebagai janji.
-> "Mode luring" sengaja tidak saya cantumkan karena masih menunggu keputusan OD-15.
-
-## 10. FAQ
+## 9. FAQ
 
 | Pertanyaan | Jawaban |
 |---|---|
@@ -149,7 +139,7 @@ Pengingat janji temu · Layar antrean untuk ruang tunggu · Booking online oleh 
 | Berapa biayanya? | Model harga sedang difinalkan. Hubungi kami untuk informasi akses awal. |
 | Kapan UCMS bisa dipakai? | UCMS sedang dalam tahap pengembangan. Tinggalkan kontak Anda, dan kami akan menghubungi untuk demo dan akses awal. |
 
-## 11. Formulir kontak
+## 10. Formulir kontak
 
 **Judul:** Ingin melihat UCMS?
 **Pengantar:** Tinggalkan kontak Anda. Tim kami akan menghubungi Anda untuk menjadwalkan demo.
@@ -171,15 +161,12 @@ Pilihan *Jumlah lokasi*: 1 lokasi · 2–5 lokasi · Lebih dari 5
 |---|---|
 | Tombol | **Kirim permintaan demo** |
 | Sedang mengirim | Mengirim… |
-| Berhasil | **Terima kasih, permintaan Anda sudah kami terima.** Kami akan menghubungi Anda lewat e-mail atau WhatsApp dalam 2 hari kerja. |
+| Berhasil | **Terima kasih, permintaan Anda sudah kami terima.** |
 | Gagal | **Permintaan belum terkirim.** Koneksi terputus atau server sedang sibuk. Coba lagi beberapa saat lagi, atau kirim e-mail ke [CONTACT_EMAIL]. |
 | Terlalu sering | Anda sudah mengirim beberapa permintaan. Tunggu beberapa menit sebelum mencoba lagi. |
 | Catatan privasi di bawah tombol | Data Anda hanya dipakai untuk menghubungi Anda tentang UCMS. Baca [Kebijakan Privasi](/privasi). |
 
-> **Perlu keputusan Firman:** janji "dalam 2 hari kerja" hanya dipakai bila tim sanggup. Bila tidak, ganti dengan
-> "Kami akan menghubungi Anda segera."
-
-## 12. Footer
+## 11. Footer
 
 - UCMS — sistem manajemen klinik rawat jalan dari PT Syntech Mitra Integrasi (Syntechmi).
 - [OFFICE_ADDRESS] · [CONTACT_EMAIL]
@@ -187,13 +174,13 @@ Pilihan *Jumlah lokasi*: 1 lokasi · 2–5 lokasi · Lebih dari 5
 - © 2026 PT Syntech Mitra Integrasi
 - ICD-10 © World Health Organization. LOINC® adalah merek dagang terdaftar milik Regenstrief Institute, Inc.
 
-## 13. Halaman 404
+## 12. Halaman 404
 
 **Judul:** Halaman tidak ditemukan
 **Isi:** Alamat yang Anda buka tidak ada atau sudah dipindahkan.
 **Tombol:** Kembali ke beranda
 
-## 14. SEO
+## 13. SEO
 
 | Elemen | Teks | Panjang |
 |---|---|---|
